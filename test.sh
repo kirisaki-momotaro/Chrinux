@@ -35,6 +35,15 @@ EOF
     [[ $(/usr/bin/wc -l < installed) == 2 ]]
 )
 export PATH="$sandbox:/usr/bin:/bin"
+(
+    # Simulate the upstream install so this test never changes the user's index settings.
+    mkdir "$sandbox/memory"
+    printf '#!/bin/sh\necho "touch $HOME/installed" > "$4"\n' > "$sandbox/memory/curl"
+    printf '#!/bin/sh\ntest -f "$HOME/installed" && echo "$*" > "$HOME/settings"\n' > "$sandbox/memory/codebase-memory-mcp"
+    chmod +x "$sandbox/memory/"*
+    PATH="$sandbox/memory:$PATH" bash dependencies.sh memory
+    [[ $(<"$sandbox/settings") == "config set auto_index true" ]]
+)
 printf '#!/bin/sh\nexit 1\n' > "$sandbox/sudo"
 chmod +x "$sandbox/sudo"
 mkdir "$sandbox/packages"

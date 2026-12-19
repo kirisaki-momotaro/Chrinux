@@ -55,7 +55,7 @@ Optional tools start unchecked. A detected tool shows **Update**. Selecting it r
 | [Claude Code](https://code.claude.com/docs/en/setup) | Asks before running the native installer with the latest release target. |
 | [RTK](https://github.com/rtk-ai/rtk) | Runs the upstream Linux installer and opens `rtk init -g` to choose agents and integrations. |
 | [Ponytail](https://github.com/dietrichgebert/ponytail) | Adds or refreshes the marketplace and plugin for each available Codex and Claude Code CLI. Review the hooks in Codex with `/hooks` and start a fresh session. |
-| [Codebase Memory MCP](https://github.com/DeusData/codebase-memory-mcp) | Runs the upstream installer with its default agent configuration and hooks. Updating can stop a running indexing daemon. |
+| [Codebase Memory MCP](https://github.com/DeusData/codebase-memory-mcp) | Each install or update enables automatic indexing on first connection to a project. Updates can stop the indexing daemon. To opt out afterward, run `codebase-memory-mcp config set auto_index false`. |
 | Shift+Win+S screenshot | Adds **Shift+Super+S** to GNOME’s screenshot picker. Super is the Windows key. Existing shortcuts such as Print Screen stay active. An existing binding shows **Enabled**. |
 | [ast-grep](https://github.com/ast-grep/ast-grep) | Installs or upgrades `ast-grep-cli` in a dedicated Python environment and links `ast-grep` into `~/.local/bin`. |
 

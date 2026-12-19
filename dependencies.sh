@@ -153,7 +153,8 @@ case "$1" in
         rtk init -g ;;
     memory)
         require curl tar gzip sha256sum jq
-        vendor_install https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh bash ;;
+        vendor_install https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh bash
+        codebase-memory-mcp config set auto_index true ;;
     ollama)
         require curl tar gzip zstd awk grep sed tee xargs
         vendor_install https://ollama.com/install.sh sh

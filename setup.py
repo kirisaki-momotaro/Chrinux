@@ -29,7 +29,7 @@ tools = {
     "chrome": ("Google Chrome", "Install or update Chrome Stable system-wide from Google's Linux package."),
     "rtk": ("RTK", "Shorten command output for AI agents. RTK asks which agents to configure."),
     "ponytail": ("Ponytail", "Add or update the plugin that guides Codex and Claude toward simpler code."),
-    "memory": ("Codebase Memory MCP", "Install local code search and agent hooks. Updates may stop the indexer."),
+    "memory": ("Codebase Memory MCP", "Set up local code search and auto-index projects on first connection."),
     "ast-grep": ("ast-grep", "Install syntax-aware code search in a separate Python environment."),
     "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }

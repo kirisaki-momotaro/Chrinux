@@ -9,6 +9,7 @@ Keep option descriptions in setup.py and confirmation dialogs in terminal_ui.py.
 ## Personal Linux commands
 
 Test Chrome package selection with stub downloads and package managers. Keep browser installation opt-in.
+Verify Codebase Memory setup enables auto_index after installation using a stub CLI in the temporary home.
 
 When asked to create a reusable personal Linux shell command, work in this checkout even if the request came from another project. Keep project-specific tooling in its own project. Follow explicit requests to keep a change local or skip installation or publication.
 
