@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -67,38 +68,110 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
 
-def sync(action):
-    """Only publish the prompt from the Chrinux checkout, even inside another repo."""
+def check_remote():
     remote = "kirisaki-momotaro/chrinux-linux-setup-cli.git"
     urls = {f"git@github.com:{remote}", f"https://github.com/{remote}"}
     if git("branch", "--show-current") != "main" or git("remote", "get-url", "origin") not in urls:
         sys.exit("Use the Chrinux main checkout with the expected origin.")
-    if action == "pull":
-        git("pull", "--ff-only", "origin", "main")
-        return
     if git("remote", "get-url", "--push", "--all", "origin") not in urls:
         sys.exit("Unexpected push destination.")
+
+
+def choose_ssh(name):
+    """Test first so an unusable key cannot replace a working configuration."""
+    check_remote()
+    if name == "default":
+        if input("Remove the local core.sshCommand override? [y/N] ").lower() == "y":
+            result = subprocess.run(["git", "config", "--local", "--unset-all", "core.sshCommand"], cwd=repo)
+            if result.returncode not in (0, 5):
+                result.check_returncode()
+        return
+    if not git("remote", "get-url", "origin").startswith("git@github.com:"):
+        sys.exit("This checkout uses HTTPS. SSH selection requires an SSH remote.")
+    if os.getenv("GIT_SSH_COMMAND"):
+        sys.exit("GIT_SSH_COMMAND overrides checkout settings. Unset it and retry.")
+    public = home / ".ssh" / name
+    if not re.fullmatch(r"[\w.-]+\.pub", name) or not public.is_file():
+        sys.exit("Select an existing .pub file.")
+    # An agent-backed identity can use its public file even without a private file on disk.
+    identity = public.with_suffix("") if public.with_suffix("").is_file() else public
+    command = "ssh -o IdentitiesOnly=yes -i " + shlex.quote(str(identity))
+    if input(f"Test {name} and use it only in this Chrinux checkout? [y/N] ").lower() != "y":
+        return
+    git("-c", "core.sshCommand=" + command, "ls-remote", "--exit-code", "origin", "refs/heads/main")
+    git("config", "--local", "core.sshCommand", command)
+    print("Repository read access verified. SSH selection saved locally.")
+
+
+def pick_command():
+    """Limit publication to one changed executable in the suite."""
+    names = git("ls-files", "--modified", "--others", "--exclude-standard", "--", "commands").splitlines()
+    names += git("diff", "--cached", "--name-only", "--", "commands").splitlines()
+    candidates = []
+    for name in sorted(set(names)):
+        path = repo / name
+        if (re.fullmatch(r"commands/[A-Za-z0-9_][A-Za-z0-9_.-]*", name)
+                and path.is_file() and not path.is_symlink() and os.access(path, os.X_OK)
+                and path.resolve().parent == repo / "commands"):
+            candidates.append(path)
+    if not candidates:
+        sys.exit("No changed executable commands to publish.")
+    for number, path in enumerate(candidates, 1):
+        print(f"{number}) {path.name}")
+    selection = input("Command number (Enter cancels): ").strip()
+    if not selection:
+        return None
+    if not selection.isdecimal() or not 1 <= int(selection) <= len(candidates):
+        sys.exit("Invalid command number.")
+    return candidates[int(selection) - 1]
+
+
+def publish(path):
+    """Review one file and preserve unrelated staged work."""
+    if path.is_symlink() or not path.is_file():
+        sys.exit("Choose a regular file.")
+    name = str(path.relative_to(repo))
+    contents = path.read_bytes()
+    if b"\0" in contents or not contents:
+        sys.exit("Only nonempty text files can be published.")
+    sensitive = (r"BEGIN .*PRIVATE KEY|github_pat_|gh[pousr]_|sk-[a-z0-9_-]{16}|AKIA[A-Z0-9]{16}|"
+                 r"/(?:home|Users)/[^/ ]+/|https?://[^/\s]+:[^/\s]+@|"
+                 r"(?:token|secret|password|api[_-]?key)\s*['\"]?\s*[:=]\s*\S+")
+    if re.search(sensitive, contents.decode(), re.IGNORECASE):
+        sys.exit("Possible sensitive information. Review the file locally.")
     git("fetch", "origin", "main")
-    if git("rev-parse", "HEAD") != git("rev-parse", "FETCH_HEAD"):
+    base = git("rev-parse", "HEAD")
+    if base != git("rev-parse", "FETCH_HEAD"):
         sys.exit("Local and remote main differ. Sync the checkout before publishing.")
-    if shared.is_symlink() or not shared.is_file():
-        sys.exit("PROMPT.md must be a regular file.")
-    diff = git("diff", "HEAD", "--", shared.name)
+    tracked = bool(git("ls-files", "--", name))
+    if tracked:
+        diff = git("diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", name)
+    else:
+        diff = "\n".join("+" + line for line in contents.decode().splitlines())
     if not diff:
-        print("No shared prompt edits.")
+        print("No changes to publish.")
         return
-    sensitive = (r"BEGIN .*PRIVATE KEY|github_pat_|ghp_|sk-[a-z0-9]{16}|/home/[^/ ]+/|"
-                 r"(?:token|secret|password|api_key)\s*[:=]\s*\S+")
-    if re.search(sensitive, shared.read_text(), re.IGNORECASE):
-        sys.exit("Possible sensitive information in PROMPT.md. Move private details to chrinux prompt.")
+    if any(ord(char) < 32 and char not in "\n\t" for char in diff):
+        sys.exit("Control characters in diff. Review the file locally.")
     print(diff)
-    if input("Commit and push only these public PROMPT.md changes? [y/N] ").lower() != "y":
+    if any("@users.noreply.github.com>" not in git("var", role)
+           for role in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT")):
+        print("Your configured Git name and email will appear in public commit history.")
+    if input(f"Commit and push only {name} to the public Chrinux repo? [y/N] ").lower() != "y":
         return
-    if git("diff", "HEAD", "--", shared.name) != diff:
-        sys.exit("The prompt changed during review. Run the command again.")
-    git("commit", "--only", "-m", "docs: Update shared agent preferences", "--", shared.name)
-    git("push", "origin", "HEAD:main")
-    print("Published", git("rev-parse", "--short", "HEAD"))
+    if path.is_symlink() or path.read_bytes() != contents or git("rev-parse", "HEAD") != base:
+        sys.exit("The checkout changed during review. Run the command again.")
+    if not tracked:
+        git("add", "--intent-to-add", "--", name)
+    message = "docs: Update shared agent preferences" if path == shared else f"feat: Update {path.name} command"
+    git("commit", "--only", "-m", message, "--", name)
+    commit = git("rev-parse", "HEAD")
+    if (git("rev-parse", commit + "^") != base or git("diff", "--name-only", base, commit) != name
+            or subprocess.check_output(["git", "show", f"{commit}:{name}"], cwd=repo) != contents):
+        sys.exit("Unexpected committed changes. Review the local commit before pushing.")
+    git("push", "origin", commit + ":refs/heads/main")
+    print("Published", commit[:8])
+
 
 
 def project():
@@ -144,8 +217,23 @@ def main(args):
             private.chmod(0o600)
         subprocess.run(["bash", repo / "dependencies.sh", "editor"], check=True)
         subprocess.run(["nano", target], check=True)
-    elif args in (["push"], ["pull"]):
-        sync(args[0])
+    elif len(args) == 1 and args[0].startswith("ssh:"):
+        choose_ssh(args[0][4:])
+        return
+    elif args in (["push"], ["publish-command"]):
+        check_remote()
+        if args == ["publish-command"]:
+            path = pick_command()
+            if path:
+                publish(path)
+            return
+        publish(shared)
+    elif args in (["pull"], ["update"]):
+        check_remote()
+        git("pull", "--ff-only", "origin", "main")
+        if args == ["update"]:
+            subprocess.run([repo / "install.sh", "--update"], cwd=repo, check=True)
+            return
     elif args and args != ["apply"]:
         sys.exit("Usage: chrinux prompt [--shared|apply|pull|push] or chrinux project")
     refresh()
@@ -154,5 +242,5 @@ def main(args):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except (OSError, EOFError, subprocess.CalledProcessError) as error:
+    except (OSError, EOFError, UnicodeError, subprocess.CalledProcessError) as error:
         sys.exit(f"Chrinux: {error}")

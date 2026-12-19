@@ -2,10 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 overwrite=no
+update=no
 case "$*" in
     --overwrite) overwrite=yes ;;
+    --update) update=yes ;;
     "") ;;
-    *) echo "Usage: ./install.sh [--overwrite]" >&2; exit 2 ;;
+    *) echo "Usage: ./install.sh [--overwrite|--update]" >&2; exit 2 ;;
 esac
 root=$HOME/.local/share/linux-custom-commands
 bin=$root/bin
@@ -30,11 +32,14 @@ for source_file in commands/* tldr; do
             exit 1
         }
     fi
-    if [[ $overwrite == no ]] && { command -v "$name" >/dev/null || [[ -e $bin/$name || -L $bin/$name ]]; }; then
+    if [[ $update == yes && -e $bin/$name ]]; then
+        echo "Updating $name"
+    elif [[ $overwrite == no ]] && { command -v "$name" >/dev/null || [[ -e $bin/$name || -L $bin/$name ]]; }; then
         echo "Skipping $name"
         continue
+    else
+        echo "Installing $name"
     fi
-    echo "Installing $name"
     case $name in
         tldr) bash install-python-tool.sh tldr ;;
         *) install -m755 "$source_file" "$bin/$name" ;;
@@ -46,7 +51,9 @@ for launcher in chrinux chrinux-setup; do
     fi
 done
 install -m644 shell.sh "$root/shell.sh"
-echo "$overwrite" > "$root/overwrite"
+if [[ $update == no || ! -e $root/overwrite ]]; then
+    echo "$overwrite" > "$root/overwrite"
+fi
 hook='[ -r "$HOME/.local/share/linux-custom-commands/shell.sh" ] && . "$HOME/.local/share/linux-custom-commands/shell.sh"'
 for rc in "$HOME/.bashrc" "${ZDOTDIR:-$HOME}/.zshrc"; do
     if ! grep -Fxq "$hook" "$rc" 2>/dev/null; then

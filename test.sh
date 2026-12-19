@@ -74,14 +74,37 @@ menu = runpy.run_path("setup.py")["menu"]
 screen = Mock()
 screen.getmaxyx.return_value = (24, 80)
 with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return_value=False):
-    screen.getch.side_effect = [curses.KEY_DOWN, ord(" "), 10]
+    screen.getch.side_effect = [10, curses.KEY_DOWN, ord(" "), 10]
     assert menu(screen) == {"commands", "overwrite"}
-    screen.getch.side_effect = [ord("k"), ord(" "), 10]
+    screen.getch.side_effect = [10, ord("k"), ord(" "), 10]
     assert menu(screen) == {"ast-grep"}
     screen.getch.side_effect = [ord(" "), ord("q")]
     assert not menu(screen)
     screen.getch.side_effect = [ord("p"), ord("k"), 10]
     assert menu(screen) == "project"
+    screen.getch.side_effect = [ord("s"), ord("k"), 10]
+    assert menu(screen) == "ssh:default"
+    screen.getch.side_effect = [ord("k"), 10]
+    assert menu(screen) == "publish-command"
+    screen.getch.side_effect = [ord("j"), 10]
+    assert menu(screen) == "apply"
+    screen.getch.side_effect = [10] + [ord("j")] * 6 + [10]
+    assert menu(screen) == {"agents"}
+
+from pathlib import Path
+import os
+
+publish = runpy.run_path("agent_prompt.py")["publish"]
+candidate = Path(os.environ["HOME"]) / "example"
+candidate.write_text("password = example")
+publish.__globals__["repo"] = candidate.parent
+with patch("subprocess.check_output", side_effect=AssertionError("Git ran before screening")):
+    try:
+        publish(candidate)
+    except SystemExit as error:
+        assert "sensitive information" in str(error)
+    else:
+        raise AssertionError("Expected sensitive data to block publication")
 PY
 [[ ! -e $bin/myip && ! -e $bin/tldr ]]
 [[ $(wc -l < "$HOME/.bashrc") == 2 ]]

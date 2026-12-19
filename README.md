@@ -12,9 +12,32 @@ cd ~/chrinux-linux-setup-cli
 ./chrinux-setup
 ~~~
 
-Use **Up/Down** or **j/k** to move, **Space** to toggle, and **Enter** to run the selected steps. **q** or **Esc** cancels before installation. Use a terminal at least 50 columns wide and 21 lines high. The cat and penguin show your selection count. Set `NO_COLOR=1` for monochrome.
+Chrinux opens a keyboard menu with a black-and-white pixel cocker spaniel. The full puppy fits on taller screens, and a compact portrait leaves room for menu options on smaller screens. Use **Up/Down** or **j/k** to move, **Enter** to choose, **Esc** to go back and **q** to quit. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome.
 
-On a new machine, **Commands + tldr + Nano** starts selected. Also select **Global agent instructions** to enable the workflow in both Codex and Claude Code. The optional tools start unchecked. A detected tool shows **Update**. Selecting it runs the latest installer. Tools managed by a different package manager may have a separate copy on PATH.
+| Home menu | What it does |
+| --- | --- |
+| Install or update tools | Use Space to toggle items, then Enter to run. **Commands + tldr + Nano** starts selected on new machines. |
+| Install shared prompt | Asks whether to apply your shared and private preferences to Codex and Claude Code across all projects. Choose **y** to install or refresh. |
+| Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Preserves external command conflicts and your overwrite setting. |
+| Agent prompts (**p**) | Edit private or shared rules, pull updates, or review and push the shared prompt. |
+| Adapt current project | Preview local guidance from the current project's build files. |
+| Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
+| Publish shared prompt | Review and confirm a commit containing only PROMPT.md. |
+| Publish a command | Choose one changed executable in `commands/`, review its diff and confirm the push. |
+
+Command setup explicitly asks **Install or update the shared prompt for Codex and Claude Code? [y/N]**. Pressing Enter at the question skips the prompt installation. You can also highlight **Install shared prompt** on the tools checklist and press Enter directly.
+
+### GitHub access and privacy
+
+Git uses your existing SSH configuration by default. From the home menu press **s**, select a public filename from `~/.ssh/*.pub` and confirm. Chrinux tests read access to the Chrinux repository before writing an SSH command to the checkout's local Git configuration. SSH handles authentication. The picker saves a path and does not copy key contents. **Keep current settings** cancels. **Use default SSH settings** removes the checkout's SSH command override after confirmation. A successful read check does not guarantee write permission.
+
+The picker applies to an existing SSH checkout. For a first clone, use your normal GitHub SSH setup. The private AI helper uses a separate clone and may require a different SSH identity.
+
+This repo is public. Review every diff and your Git author identity before publishing. GitHub provides a no-reply address in your account email settings. Publishing checks for common secret patterns, checks the destination, and requires local main to match the remote. It excludes unrelated staged work. Keep secrets out of scripts, prompts and commit messages. Pattern checks cannot catch every sensitive value.
+
+### Optional tools
+
+Optional tools start unchecked. A detected tool shows **Update**. Selecting it runs the latest installer. Tools managed by another package manager may have a separate copy on PATH.
 
 | Optional selection | Setup |
 | --- | --- |
@@ -44,6 +67,8 @@ The installer copies executable files from `commands/` into `~/.local/share/linu
 
 ### Update another machine
 
+Use **Update Chrinux** from the home menu to refresh managed commands. To add missing commands only, run the following in your checkout.
+
 ~~~bash
 cd ~/chrinux-linux-setup-cli
 git pull --ff-only
@@ -54,7 +79,7 @@ This adds new commands. To refresh **all** copies, including tldr, and take prec
 
 ## Global Codex and Claude Code workflow
 
-Select **Global agent instructions** in Chrinux or run `./setup-agents.sh` once per machine. Repeat after moving the checkout. The installer writes a marked block containing the checkout path, the shared preferences and your private additions into both global files. It preserves text outside the block. The rules apply to new sessions in existing and future projects. Each agent loads them subject to its own settings, instruction limits and local project rules.
+Select **Install shared prompt** in Chrinux or run `./setup-agents.sh` once per machine. Repeat after moving the checkout. The installer writes a marked block containing the checkout path, the shared preferences and your private additions into both global files. It preserves text outside the block. The rules apply to new sessions in existing and future projects. Each agent loads them subject to its own settings, instruction limits and local project rules.
 
 | Agent | Global file |
 | --- | --- |
@@ -63,7 +88,7 @@ Select **Global agent instructions** in Chrinux or run `./setup-agents.sh` once 
 
 ### Edit, sync and adapt your prompt
 
-Run **`chrinux` and press `p`** for Agent prompts. Use the arrow keys and Enter to choose one action. Press `p` again to return to setup. The prompt menu runs independently of pending installation selections.
+Run **`chrinux` and press `p`** for Agent prompts. Use the arrow keys and Enter to choose one action. Press `p` again to return home. The prompt menu runs independently of pending installation selections.
 
 | Action | Terminal shortcut | What changes |
 | --- | --- | --- |

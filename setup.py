@@ -2,6 +2,7 @@
 """Interactive Linux command and agent setup."""
 import curses
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,7 @@ tools = {
     "ollama": ("Ollama", "Local model runtime. Pick your model later in ai."),
     "codex": ("Codex CLI", "Latest official Codex release. Asks first."),
     "claude": ("Claude Code", "Latest official Claude Code release. Asks first."),
-    "agents": ("Global agent instructions", "Apply preferences to Codex and Claude Code."),
+    "agents": ("Install shared prompt", "Apply to Codex and Claude Code in all projects."),
     "rtk": ("RTK", "Compress output. Choose agents in RTK setup."),
     "ponytail": ("Ponytail", "Add the plugin to installed agent CLIs."),
     "memory": ("Codebase Memory MCP", "Install local code indexing and agent hooks."),
@@ -37,20 +38,111 @@ prompts = {
 }
 
 
+dashboard = {
+    "tools": ("Install or update tools", "Choose commands, editors and agent integrations."),
+    "apply": ("Install shared prompt", "Apply to Codex and Claude Code in all projects."),
+    "update": ("Update Chrinux", "Pull main and refresh managed commands."),
+    "prompts": ("Agent prompts", "Edit private or shared rules and sync agents."),
+    "project": ("Adapt current project", "Preview guidance for the current Git project."),
+    "ssh": ("Choose GitHub SSH key", "Select an existing key for this checkout only."),
+    "push": ("Publish shared prompt", "Review PROMPT.md before pushing to GitHub."),
+    "publish-command": ("Publish a command", "Review one executable from commands/ and push."),
+}
+
+
+def ssh_choices():
+    """Only show public key filenames. SSH handles the private key."""
+    choices = {"keep": ("Keep current settings", "Return without changing Git configuration.")}
+    for path in sorted((home / ".ssh").glob("*.pub")):
+        if path.is_file() and re.fullmatch(r"[\w.-]+\.pub", path.name) and not path.name.endswith("-cert.pub"):
+            choices["ssh:" + path.name] = (path.name, "Test this identity for Chrinux before saving.")
+    choices["ssh:default"] = ("Use default SSH settings", "Remove this checkout's SSH command override.")
+    return choices
+
+
+# Two pixel rows fit in each terminal cell. Dots are white, hashes are black.
+SPANIEL = (
+    "          .........",
+    "        ..##.....##..",
+    "      ..###.......###..",
+    "    ..#####.......#####..",
+    "   .###..#.........#..###.",
+    "  .###..#.##.....##.#..###.",
+    " .###..#.............#..###.",
+    " .##.##...###...###...##.##.",
+    ".###.##..#.##...##.#..##.###.",
+    ".##.###..####...####..###.##.",
+    " .#.###...##.....##...###.#.",
+    " .##.##.....#####.....##.##.",
+    ".###.###.....###.....###.###.",
+    ".##.####...#..#..#...####.##.",
+    " .##.####...##.##...####.##.",
+    ".###.#####..#...#..#####.###.",
+    ".##.####..##..#..##..####.##.",
+    " .###.#.##..#####..##.#.###.",
+    "  .###..###.......###..###.",
+    "   ...#####.......#####...",
+    "     #.....#.....#.....#",
+    "    #.......#...#.......#",
+    "    #..#..#.#...#.#..#..#",
+    "     #######     #######",
+)
+
+SPANIEL_FACE = (
+    "        .........",
+    "     ...##.....##...",
+    "   ..###.........###..",
+    "  .##.#..#.....#..#.##.",
+    " .##.#.............#.##.",
+    ".##.##..###...###..##.##.",
+    ".#.###..#.#...#.#..###.#.",
+    " .#.##..###...###..##.#.",
+    ".##.##.....###.....##.##.",
+    ".#.####.....#.....####.#.",
+    " .##.##..#..#..#..##.##.",
+    ".##.####..##.##..####.##.",
+    " .###.#.##.....##.#.###.",
+    "  ....    #####    ....",
+)
+
+
+def mascot(screen, top, left, sprite, color):
+    """Combine pairs of pixels into half-block characters for a square pixel grid."""
+    if "UTF" not in str(screen.encoding).upper():
+        screen.addstr(top + 2, left, r"U^ o w o ^U")
+        return
+    for row in range(0, len(sprite), 2):
+        upper, lower = sprite[row:row + 2]
+        for column, (a, b) in enumerate(zip(upper.ljust(30), lower.ljust(30))):
+            if a == b == " ":
+                continue
+            if color and {a, b} == {"#", "."}:
+                char, style = ("▀" if a == "#" else "▄"), curses.color_pair(5)
+            else:
+                pixel = "#" if color and "#" in (a, b) else "."
+                char = (" ", "▄", "▀", "█")[2 * (a == pixel) + (b == pixel)]
+                style = curses.color_pair(4 if pixel == "#" else 3) if color else 0
+            screen.addstr(top + row // 2, left + column, char, style)
+
+
 def menu(screen):
     curses.curs_set(0)
     highlight = curses.A_REVERSE
     accent = curses.A_BOLD
     pink = curses.A_BOLD
-    if curses.has_colors() and not os.getenv("NO_COLOR"):
+    color = curses.has_colors() and not os.getenv("NO_COLOR")
+    if color:
         curses.start_color()
         curses.use_default_colors()
         curses.init_pair(1, curses.COLOR_CYAN, -1)
         curses.init_pair(2, curses.COLOR_MAGENTA, -1)
+        curses.init_pair(3, curses.COLOR_WHITE, -1)
+        curses.init_pair(4, curses.COLOR_BLACK, -1)
+        curses.init_pair(5, curses.COLOR_BLACK, curses.COLOR_WHITE)
         accent |= curses.color_pair(1)
         pink |= curses.color_pair(2)
 
-    prompt_page = False
+    options = dashboard
     installed = {
         "commands": (root / "bin/chrinux-setup").exists(),
         "agents": any((codex / name).is_file() and "linux-custom-commands" in (codex / name).read_text()
@@ -62,12 +154,17 @@ def menu(screen):
     selected = set() if installed["commands"] else {"commands"}
     cursor = 0
     while True:
-        options = prompts if prompt_page else tools
+        checklist = options is tools
         keys = list(options)
         screen.erase()
         height, width = screen.getmaxyx()
-        left = max(0, (width - 62) // 2)
-        top = max(0, (height - 22) // 2)
+        left = max(0, (width - 50) // 2)
+        # Reserve one row per visible choice and three for the keyboard hints.
+        available = height - min(len(keys), 11) - 3
+        sprite = SPANIEL if available >= len(SPANIEL) // 2 else SPANIEL_FACE
+        first_row = min(available, len(sprite) // 2 + 1)
+        footer = min(first_row + 11, height - 3)
+        top = max(0, (height - footer - 4) // 2)
 
         def line(row, text, style=0):
             if row + top < height and width > left + 1:
@@ -78,16 +175,23 @@ def menu(screen):
             if screen.getch() in (27, ord("q")):
                 return set()
             continue
-        line(0, r"    /\_/\        CHRINUX SETUP           .--.", accent)
-        title = "Agent prompts" if prompt_page else "Chris + Linux"
-        line(1, f"   ( o.o )       {title}          |o_o |", pink)
-        status = "Choose one" if prompt_page else f"{len(selected)} selected"
-        line(2, f"    > ^ <        {status:23}" + r"/|:_/ |", accent)
-        line(3, r"                                       (_/  \_)", pink)
-        for index, tool in enumerate(keys):
+        mascot(screen, top, left + (19 if sprite is SPANIEL else 21), sprite, color)
+        line(1, "  CHRINUX SETUP", accent)
+        title = "Chris + Linux"
+        if checklist:
+            title = "Setup tools"
+        elif options is prompts:
+            title = "Agent prompts"
+        elif options is not dashboard:
+            title = "GitHub SSH key"
+        line(2, "  " + title, pink)
+        status = f"{len(selected)} selected" if checklist else "Choose one"
+        line(4, "  " + status, accent)
+        first = max(0, cursor - 10)
+        for index, tool in enumerate(keys[first:first + 11], first):
             name = options[tool][0]
-            if prompt_page:
-                line(index + 5, f"  {name:36}", highlight if cursor == index else 0)
+            if not checklist:
+                line(index - first + first_row, f" {'>' if cursor == index else ' '} {name:40}", highlight if cursor == index else 0)
                 continue
             action = "Update" if installed.get(tool, shutil.which(tool)) else "Install"
             if tool == "commands" and installed[tool]:
@@ -96,21 +200,24 @@ def menu(screen):
                 action = "Optional"
             mark = "x" if tool in selected else " "
             pointer = ">" if cursor == index else " "
-            line(index + 5, f"{pointer} [{mark}] {name:27} {action:12}",
+            line(index + first_row, f"{pointer} [{mark}] {name:27} {action:12}",
                  highlight if cursor == index else 0)
-        line(17, options[keys[cursor]][1], accent)
-        line(18, " p Back to setup" if prompt_page else " p Agent prompts  (edit, sync, adapt project)", accent)
-        line(19, " Up/Down move   Enter choose   q quit" if prompt_page else
+        line(footer, options[keys[cursor]][1], accent)
+        line(footer + 1, " p Agent prompts   s SSH key" if options is dashboard else " Esc Back to home", accent)
+        line(footer + 2, " Up/Down move   Enter choose   q quit" if not checklist else
              " Up/Down move   Space toggle   Enter run   q quit", pink)
         key = screen.getch()
-        if key in (ord("q"), 27):
+        if key == ord("q") or (key == 27 and options is dashboard):
             return set()
-        if key in (ord("p"), ord("P")):
-            prompt_page = not prompt_page
-            cursor = 0
+        if key == 27:
+            options, cursor = dashboard, 0
+        elif key in (ord("s"), ord("S")):
+            options, cursor = ssh_choices(), 0
+        elif key in (ord("p"), ord("P")):
+            options, cursor = (dashboard if options is prompts else prompts), 0
         elif key in (curses.KEY_UP, ord("k"), curses.KEY_DOWN, ord("j")):
             cursor = (cursor + (-1 if key in (curses.KEY_UP, ord("k")) else 1)) % len(keys)
-        elif key == ord(" ") and not prompt_page:
+        elif key == ord(" ") and checklist:
             tool = keys[cursor]
             selected.symmetric_difference_update({tool})
             if tool == "overwrite" and tool in selected:
@@ -118,7 +225,19 @@ def menu(screen):
             if tool == "commands" and tool not in selected:
                 selected.discard("overwrite")
         elif key in (10, 13, curses.KEY_ENTER):
-            return keys[cursor] if prompt_page else selected
+            if checklist:
+                if keys[cursor] == "agents":
+                    selected.add("agents")
+                return selected
+            choice = keys[cursor]
+            if choice == "ssh":
+                options, cursor = ssh_choices(), 0
+            elif choice == "keep":
+                options, cursor = dashboard, 0
+            elif choice in ("tools", "prompts"):
+                options, cursor = (tools if choice == "tools" else prompts), 0
+            else:
+                return choice
 
 
 def run(*args):
@@ -159,6 +278,11 @@ def install(tool, selected):
         run("bash", "dependencies.sh", tool)
 
 
+def confirm_prompt():
+    print("The shared prompt and private additions apply to all projects in new sessions.")
+    return input("Install or update the shared prompt for Codex and Claude Code? [y/N] ").strip().lower() == "y"
+
+
 def main():
     if len(sys.argv) > 1 or not sys.stdin.isatty() or not sys.stdout.isatty():
         print("Usage: chrinux | chrinux prompt [--shared|apply|pull|push] | chrinux project")
@@ -166,14 +290,21 @@ def main():
     local_bin = str(prefix / "bin")
     original_path = os.environ["PATH"]
     os.environ["PATH"] = local_bin + ":" + original_path
+    os.environ["CHRINUX_MENU"] = "yes"
     selected = curses.wrapper(menu)
     if isinstance(selected, str):
+        if selected == "apply" and not confirm_prompt():
+            return 0
         # Preserve the caller's working directory for project detection.
         return subprocess.call([repo / "setup-agents.sh", selected])
     if not selected:
         print("No changes selected.")
         return 0
-    os.environ["CHRINUX_MENU"] = "yes"
+    if selected & {"commands", "agents"}:
+        if confirm_prompt():
+            selected.add("agents")
+        else:
+            selected.discard("agents")
     failures = []
     for tool, (name, _) in tools.items():
         if tool not in selected or tool == "overwrite":
@@ -194,12 +325,12 @@ def main():
     if failures:
         print("Retry these selections: " + ", ".join(failures), file=sys.stderr)
         return 1
-    print("\n(=^.^=)  Setup complete. Open a new terminal.")
+    print("\nSetup complete. Open a new terminal.")
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         sys.exit(130)
