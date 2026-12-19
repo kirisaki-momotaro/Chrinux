@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -eu
+address=$(curl -fsS --max-time 10 https://api64.ipify.org)
+printf '%s\n' "$address"

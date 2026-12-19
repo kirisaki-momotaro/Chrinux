@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+helper = root / "local-lil-helper"
+config_dir = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "ai"
+config = config_dir / "config"
+revision = "f03df2d776d50c2b0bc7e3b7c890011d564dd3c8"
+# Approximate download GB, not runtime memory.
+models = [
+    ("qwen3:0.6b", 0.523), ("qwen3.5:0.8b", 1.2), ("qwen3:1.7b", 1.4),
+    ("qwen3.5:2b", 2.7), ("qwen3.5:4b", 3.3), ("gemma4:e2b", 4.6),
+    ("qwen3.5:9b", 6.6), ("gemma4:12b", 7.7), ("gemma4:26b", 16),
+    ("qwen3.5:27b", 17), ("qwen3.5:35b", 22), ("qwen3.5:122b", 81),
+]
+
+
+def choose():
+    ram = int(Path("/proc/meminfo").read_text().split()[1]) * 1024 / 1e9
+    choices = [(name, size) for name, size in models if size <= ram * 0.30]
+    choices.sort(key=lambda item: abs(item[1] / ram - 0.15))
+    if not choices:
+        sys.exit("ai: no listed model fits the 30% download budget")
+    print(f"{ram:.1f} GB RAM. Approximate downloads (runtime memory varies):", file=sys.stderr)
+    for index, (name, size) in enumerate(choices[:5], 1):
+        print(f"{index}) {name}  {size:g} GB (~{size / ram:.0%})", file=sys.stderr)
+    print("Choose a model [1]: ", end="", file=sys.stderr, flush=True)
+    choice = input().strip() or "1"
+    if choice not in [str(i + 1) for i in range(len(choices[:5]))]:
+        sys.exit("ai: invalid selection")
+    return choices[int(choice) - 1][0]
+
+
+def run(*args):
+    subprocess.run(args, check=True, stdout=sys.stderr)
+
+
+def setup():
+    if not helper.exists():
+        with tempfile.TemporaryDirectory(dir=root) as temp:
+            checkout = Path(temp) / "repo"
+            url = os.getenv("LIL_HELPER_URL", "git@github.com:Starttech-Labs/local-lil-helper.git")
+            run("git", "clone", url, checkout)
+            run("git", "-C", checkout, "checkout", "--detach", revision)
+            checkout.rename(helper)
+    model = choose()
+    missing = [dep for dep in ("curl", "jq") if not shutil.which(dep)]
+    if missing:
+        for manager, action in [("apt-get", "install"), ("dnf", "install"), ("pacman", "-S")]:
+            if shutil.which(manager):
+                run("sudo", manager, action, *missing)
+                break
+        else:
+            sys.exit("Install " + " ".join(missing) + " and retry ai")
+    if not shutil.which("ollama"):
+        print("Install Ollama from ollama.com/install.sh with system privileges? [y/N] ",
+              file=sys.stderr, end="", flush=True)
+        if input().lower() != "y":
+            sys.exit("ai: Ollama required")
+        with tempfile.TemporaryDirectory() as temp:
+            script = Path(temp) / "install.sh"
+            run("curl", "-fsSL", "https://ollama.com/install.sh", "-o", script)
+            run("sh", script)
+    if subprocess.call(["ollama", "list"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
+        with (root / "ollama.log").open("a") as log:
+            subprocess.Popen(["ollama", "serve"], stdin=subprocess.DEVNULL, stdout=log,
+                             stderr=log, start_new_session=True)
+        for _ in range(20):
+            time.sleep(0.5)
+            if not subprocess.call(["ollama", "list"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
+                break
+        else:
+            sys.exit(f"ai: could not start Ollama. See {root}/ollama.log")
+    run("ollama", "pull", model)
+    config_dir.mkdir(parents=True, exist_ok=True)
+    examples = helper / "config.example"
+    if not (config_dir / "prompts").exists():
+        shutil.copy(examples / "prompts", config_dir)
+    if not config.exists():
+        shutil.copy(examples / "config", config)
+    with config.open("a") as output:
+        output.write(f"\nAI_MODEL={model}\n")
+    (root / "ai-ready").touch()
+
+
+try:
+    if not (root / "ai-ready").exists() or not config.exists() or not helper.exists():
+        setup()
+    os.execv(helper / "ai", ["ai", *sys.argv[1:]])
+except (OSError, EOFError, subprocess.CalledProcessError) as error:
+    sys.exit(f"ai setup failed: {error}. Retry with ai.")

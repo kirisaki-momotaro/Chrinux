@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+import os
+import re
+import time
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+def nautilus_tabs(paths):
+    # Nautilus opens separate windows for positional arguments. Target only our new window.
+    bus = ["--session", "--dest", "org.gnome.Nautilus", "--object-path"]
+    def windows():
+        result = subprocess.run(["gdbus", "call", *bus, "/org/freedesktop/FileManager1",
+                                 "--method", "org.freedesktop.DBus.Properties.Get",
+                                 "org.freedesktop.FileManager1", "OpenWindowsWithLocations"],
+                                capture_output=True, text=True)
+        return set(re.findall(r"'(/org/gnome/Nautilus/window/\d+)': \['", result.stdout))
+
+    existing = windows()
+    subprocess.Popen(["nautilus", "--new-window", paths[0]], start_new_session=True)
+    for _ in range(60):
+        added = windows() - existing
+        if added:
+            break
+        time.sleep(0.05)
+    if len(added) == 1:
+        target = ["gdbus", "call", *bus, added.pop(), "--method"]
+        actions = subprocess.check_output([*target, "org.gtk.Actions.List"], text=True)
+        if "'new-tab'" in actions and "'open-location'" in actions:
+            for path in paths[1:]:
+                activate = [*target, "org.gtk.Actions.Activate"]
+                subprocess.run([*activate, "new-tab", "[]", "{}"], check=True, stdout=subprocess.DEVNULL)
+                uri = Path(path).as_uri()
+                subprocess.run([*activate, "open-location", f"[<'{uri}'>]", "{}"],
+                               check=True, stdout=subprocess.DEVNULL)
+            return
+    subprocess.run(["nautilus", *paths[1:]], check=True)
+
+
+folders, selections = [], []
+for argument in sys.argv[1:] or ["."]:
+    path = Path(argument).absolute()
+    if not path.exists():
+        sys.exit(f"files: missing {path}")
+    (folders if path.is_dir() else selections).append(str(path))
+
+managers = ["nautilus", "dolphin", "nemo", "thunar"]
+desktop = os.getenv("XDG_CURRENT_DESKTOP", "").lower()
+for key, name in {"kde": "dolphin", "cinnamon": "nemo", "xfce": "thunar"}.items():
+    if key in desktop:
+        managers.insert(0, name)
+manager = next((name for name in managers if shutil.which(name)), None)
+try:
+    if manager:
+        if manager == "nautilus" and len(folders) > 1 and shutil.which("gdbus"):
+            nautilus_tabs(folders)
+        elif folders:
+            flags = ["--new-tab"] if manager == "dolphin" and len(folders) > 1 else []
+            subprocess.Popen([manager, *flags, *folders], start_new_session=True)
+        if selections:
+            subprocess.Popen([manager, "--select", *selections], start_new_session=True)
+    else:
+        for folder in folders:
+            subprocess.run(["xdg-open", folder], check=True)
+        if selections:
+            uris = [Path(path).as_uri() for path in selections]
+            subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1",
+                            "--object-path", "/org/freedesktop/FileManager1",
+                            "--method", "org.freedesktop.FileManager1.ShowItems", repr(uris), ""],
+                           stdout=subprocess.DEVNULL, check=True)
+except (OSError, subprocess.CalledProcessError) as error:
+    sys.exit(f"files: {error}")

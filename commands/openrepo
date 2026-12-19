@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+import difflib
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+def candidates():
+    home = Path.home()
+    roots = [home, home / "Documents", home / "docs", home / "Docs"]
+    if shutil.which("xdg-user-dir"):
+        docs = subprocess.run(["xdg-user-dir", "DOCUMENTS"], capture_output=True, text=True)
+        if docs.stdout.strip():
+            roots.append(Path(docs.stdout.strip()))
+    for root in dict.fromkeys(roots):
+        for parent, directories, _ in os.walk(root):
+            base = Path(parent)
+            directories[:] = sorted(name for name in directories
+                                    if not name.startswith(".") and name not in
+                                    {"node_modules", "vendor", "target", "build", "venv", "__pycache__"})
+            for name in directories:
+                path = base / name
+                if path.parent == root or (path / ".git").exists():
+                    yield path
+            if len(base.relative_to(root).parts) >= 3 or (base / ".git").exists():
+                directories.clear()
+            else:
+                directories[:] = [name for name in directories if base / name not in roots]
+
+
+def resolve(query):
+    if query and Path(query).is_dir():
+        return Path(query).absolute()
+    key = Path(query).name.casefold()
+    ranked = []
+    for path in candidates():
+        name = path.name.casefold()
+        score = difflib.SequenceMatcher(None, key, name).ratio()
+        if not key or key in name or score >= 0.65:
+            ranked.append(((name == key, key in name, score), path))
+    ranked.sort(reverse=True)
+    if not ranked:
+        sys.exit(f"openrepo: no match for {query!r}")
+    if len(ranked) == 1 or ranked[0][0] > ranked[1][0]:
+        return ranked[0][1]
+    choices = [path for _, path in ranked[:15]]
+    for index, path in enumerate(choices, 1):
+        print(f"{index}) {path}", file=sys.stderr)
+    try:
+        index = int(input("Open number: "))
+        if 1 <= index <= len(choices):
+            return choices[index - 1]
+    except (ValueError, EOFError):
+        pass
+    sys.exit("openrepo: cancelled")
+
+
+if sys.argv[1:] == ["--complete"]:
+    for name in sorted({path.name for path in candidates()}):
+        print(name)
+    sys.exit()
+if len(sys.argv) > 2:
+    sys.exit("Usage: openrepo [directory or name]")
+folder = resolve(sys.argv[1] if len(sys.argv) == 2 else "")
+try:
+    sys.exit(subprocess.call(["code", str(folder)], cwd=folder))
+except OSError as error:
+    sys.exit(f"openrepo: {error}")
