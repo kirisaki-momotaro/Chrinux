@@ -26,6 +26,7 @@ tools = {
     "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
     "claude": ("Claude Code", "Install or update Claude Code using its official installer."),
     "agents": ("Install shared prompt", "Apply shared and private rules to Codex and Claude Code in all projects."),
+    "chrome": ("Google Chrome", "Install or update Chrome Stable system-wide from Google's Linux package."),
     "rtk": ("RTK", "Shorten command output for AI agents. RTK asks which agents to configure."),
     "ponytail": ("Ponytail", "Add or update the plugin that guides Codex and Claude toward simpler code."),
     "memory": ("Codebase Memory MCP", "Install local code search and agent hooks. Updates may stop the indexer."),
@@ -213,6 +214,7 @@ def menu(screen):
                       for name in ("AGENTS.md", "AGENTS.override.md")),
         "ponytail": any((base / "plugins/cache/ponytail/ponytail").exists() for base in (codex, claude)),
         "vscode": shutil.which("code"),
+        "chrome": shutil.which("google-chrome-stable") or shutil.which("google-chrome"),
         "memory": shutil.which("codebase-memory-mcp"),
     }
     selected = set() if installed["commands"] else {"commands"}
@@ -225,7 +227,7 @@ def menu(screen):
         content_width = min(74, max(50, width - 6))
         left = max(0, (width - content_width) // 2)
         # Keep the header and keyboard hints visible while long menus scroll.
-        available = height - min(len(keys), 11) - 2
+        available = height - min(len(keys), 12) - 2
         sprite = SPANIEL if available >= len(SPANIEL) // 2 else SPANIEL_FACE
         first_row = min(available, len(sprite) // 2 + 1)
         footer = min(first_row + 12, height - 2)
@@ -257,8 +259,9 @@ def menu(screen):
         if keys[cursor] == "screenshot" and bindings is None:
             description = "This shortcut needs a GNOME desktop session with the screenshot picker."
         details = textwrap.wrap(description, sprite_left - 2)
-        for index, detail in enumerate(details[:first_row - 4]):
-            line(index + 3, " " + detail, style("cream"))
+        start = min(3, first_row - len(details) - 1)
+        for index, detail in enumerate(details):
+            line(start + index, " " + detail, style("cream"))
         status = f"{len(selected)} selected" if checklist else f"{cursor + 1} of {len(keys)}"
         line(first_row - 1, " " + status, style("honey"))
         visible = min(12, height - first_row - 2)
@@ -400,7 +403,7 @@ def run_selection(selected, local_bin, original_path):
     for tool, (name, _) in tools.items():
         if tool not in selected:
             continue
-        if tool in {"vscode", "codex", "claude", "ollama", "rtk", "memory", "ponytail", "ast-grep"}:
+        if tool in {"vscode", "chrome", "codex", "claude", "ollama", "rtk", "memory", "ponytail", "ast-grep"}:
             if not confirm(f"Install or update {name}?", tools[tool][1] + " This can replace the installed version and change local configuration."):
                 continue
         print(f"\n> {name}", flush=True)

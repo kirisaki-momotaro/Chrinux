@@ -49,6 +49,7 @@ Optional tools start unchecked. A detected tool shows **Update**. Selecting it r
 | Optional selection | Setup |
 | --- | --- |
 | [Visual Studio Code](https://code.visualstudio.com/docs/setup/linux) | Asks before installing the latest stable build or updating it. Uses an existing Snap, a Microsoft deb or rpm, or a per-user Linux archive. |
+| [Google Chrome](https://support.google.com/chrome/answer/95346?hl=en) | After confirmation, installs or updates Chrome Stable system-wide using Google's x86-64 or ARM64 package with apt-get, dnf or zypper. Relaunch Chrome to use the update. |
 | [Ollama](https://docs.ollama.com/linux) | Installs or updates the runtime with the official Linux installer. The bundled `ai` also offers installation on first use and asks which model to download. |
 | [Codex CLI](https://developers.openai.com/codex/cli/) | Asks before installing or updating with the official standalone installer. |
 | [Claude Code](https://code.claude.com/docs/en/setup) | Asks before running the native installer with the latest release target. |

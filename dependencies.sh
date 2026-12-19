@@ -13,6 +13,8 @@ packages() {
         "${elevate[@]}" apt-get install -y -- "$@"
     elif command -v dnf >/dev/null; then
         "${elevate[@]}" dnf install -y "$@"
+    elif command -v zypper >/dev/null; then
+        "${elevate[@]}" zypper install "$@"
     elif command -v pacman >/dev/null; then
         "${elevate[@]}" pacman -S --needed --noconfirm "$@"
     else
@@ -67,6 +69,28 @@ vendor_install() (
     "$2" "$temp/install.sh" "${@:3}"
 )
 
+chrome() (
+    case "$(uname -m)" in
+        x86_64) deb_arch=amd64; rpm_arch=x86_64 ;;
+        aarch64|arm64) deb_arch=arm64; rpm_arch=aarch64 ;;
+        *) echo "Chrome requires x86-64 or ARM64." >&2; exit 1 ;;
+    esac
+    if command -v apt-get >/dev/null; then
+        package="google-chrome-stable_current_$deb_arch.deb"
+    elif command -v dnf >/dev/null || command -v zypper >/dev/null; then
+        package="google-chrome-stable_current_$rpm_arch.rpm"
+    else
+        echo "Chrome setup requires apt-get, dnf or zypper." >&2
+        exit 1
+    fi
+    require curl
+    temp=$(mktemp -d)
+    trap 'rm -rf "$temp"' EXIT
+    curl -fsSL "https://dl.google.com/linux/direct/$package" -o "$temp/$package"
+    packages "$temp/$package"
+    google-chrome-stable --version
+)
+
 vscode() (
     require curl tar gzip
     if [[ $(command -v code || :) == /snap/bin/code ]]; then
@@ -111,6 +135,7 @@ case "$1" in
         fi
         ;;
     vscode) vscode ;;
+    chrome) chrome ;;
     python-tools) python_tools ;;
     agents) require python3 git ssh ;;
     editor) require nano ;;

@@ -8,6 +8,8 @@ Keep option descriptions in setup.py and confirmation dialogs in terminal_ui.py.
 
 ## Personal Linux commands
 
+Test Chrome package selection with stub downloads and package managers. Keep browser installation opt-in.
+
 When asked to create a reusable personal Linux shell command, work in this checkout even if the request came from another project. Keep project-specific tooling in its own project. Follow explicit requests to keep a change local or skip installation or publication.
 
 1. Check the Git remote, branch, status and upstream. Use main on kirisaki-momotaro/chrinux-linux-setup-cli. Fetch and fast-forward before editing. If there are unrelated local commits or conflicting edits, isolate the work in a detached worktree based on origin/main. Preserve existing work.

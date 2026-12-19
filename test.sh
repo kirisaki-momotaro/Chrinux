@@ -4,6 +4,36 @@ cd "$(dirname "$0")"
 sandbox=$(mktemp -d)
 trap 'rm -rf "$sandbox"' EXIT
 export HOME=$sandbox ZDOTDIR=$sandbox XDG_CONFIG_HOME=$sandbox/.config
+(
+    # Keep browser tests isolated from the host package managers.
+    mkdir "$sandbox/browser"
+    for tool in mktemp rm; do
+        ln -s "$(command -v "$tool")" "$sandbox/browser/$tool"
+    done
+    cd "$sandbox/browser"
+    printf '#!/bin/sh\necho "$arch"\n' > uname
+    printf '#!/bin/sh\nexec "$@"\n' > sudo
+    printf '#!/bin/sh\necho "$2" > url\n: > "$4"\n' > curl
+    cat > manager <<'EOF'
+#!/bin/bash
+if [[ $1 == install ]]; then
+    test -f "${!#}" || exit 1
+    echo "${!#}" >> installed
+    printf '#!/bin/sh\nexit 0\n' > google-chrome-stable
+    /bin/chmod +x google-chrome-stable
+fi
+EOF
+    chmod +x uname sudo curl manager
+    export PATH=$PWD
+    /bin/ln -s manager apt-get
+    arch=x86_64 /bin/bash "$OLDPWD/dependencies.sh" chrome
+    [[ $(<url) == https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb ]]
+    rm apt-get
+    /bin/ln -s manager dnf
+    arch=aarch64 /bin/bash "$OLDPWD/dependencies.sh" chrome
+    [[ $(<url) == https://dl.google.com/linux/direct/google-chrome-stable_current_aarch64.rpm ]]
+    [[ $(/usr/bin/wc -l < installed) == 2 ]]
+)
 export PATH="$sandbox:/usr/bin:/bin"
 printf '#!/bin/sh\nexit 1\n' > "$sandbox/sudo"
 chmod +x "$sandbox/sudo"
