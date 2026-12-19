@@ -12,7 +12,7 @@ cd ~/chrinux-linux-setup-cli
 ./chrinux-setup
 ~~~
 
-Chrinux opens a keyboard menu with a black-and-white pixel cocker spaniel. The full puppy fits on taller screens, and a compact portrait leaves room for menu options on smaller screens. Use **Up/Down** or **j/k** to move, **Enter** to choose, **Esc** to go back and **q** to quit. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome.
+Chrinux opens a keyboard menu with a black-and-white pixel cocker spaniel. The portrait shows a close-up of the spaniel’s nose and long ears. A smaller version fits short terminals. Use **Up/Down** or **j/k** to move, **Enter** to choose, **Esc** to go back and **q** to quit. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome.
 
 | Home menu | What it does |
 | --- | --- |
