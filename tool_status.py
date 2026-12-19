@@ -1,0 +1,160 @@
+"""Read-only checks for the Chrinux status panel."""
+from concurrent.futures import ThreadPoolExecutor
+import filecmp
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+from urllib.request import urlopen
+
+from agent_prompt import instruction_body, instruction_files, repo
+
+root = Path.home() / ".local/share/linux-custom-commands"
+github = "https://api.github.com/repos/"
+# Each path selects the version field in the publisher's JSON response.
+sources = {
+    "VS Code": ("https://update.code.visualstudio.com/api/releases/stable", 0),
+    "Chrome": ("https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions?pageSize=1", "versions", 0, "version"),
+    "Codex": ("https://registry.npmjs.org/@openai/codex/latest", "version"),
+    "Claude Code": ("https://registry.npmjs.org/@anthropic-ai/claude-code/latest", "version"),
+    "ast-grep": ("https://pypi.org/pypi/ast-grep-cli/json", "info", "version"),
+    "tldr": ("https://pypi.org/pypi/tldr/json", "info", "version"),
+    "Ollama": (github + "ollama/ollama/releases/latest", "tag_name"),
+    "RTK": (github + "rtk-ai/rtk/releases/latest", "tag_name"),
+    "Codebase Memory": (github + "DeusData/codebase-memory-mcp/releases/latest", "tag_name"),
+    "Ponytail": (github + "DietrichGebert/ponytail/releases/latest", "tag_name"),
+    "Chrinux": (github + "kirisaki-momotaro/chrinux-linux-setup-cli/commits/main", "sha"),
+}
+
+
+def latest(name):
+    """Treat unavailable or unexpected release data as unknown."""
+    url, *fields = sources[name]
+    try:
+        with urlopen(url, timeout=4) as response:
+            value = json.load(response)
+        for key in fields:
+            value = value[key]
+        if isinstance(value, str) and re.fullmatch(r"[a-f0-9]{40}" if name == "Chrinux" else r"v?\d+(?:\.\d+)+", value):
+            return value.lstrip("v")
+    except (OSError, ValueError, LookupError, TypeError, http.client.HTTPException):
+        pass
+    return None
+
+
+def output(*args):
+    """Run a bounded check without showing paths, model names or other private output."""
+    try:
+        return subprocess.check_output(args, cwd=repo, stdin=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL, text=True, timeout=4,
+                                       env=dict(os.environ, LC_ALL="C")).strip()
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+
+
+def comparison(version, release):
+    if not release:
+        return f"{version}   Latest unknown"
+    if version == release:
+        return f"{version}   Up to date"
+    # Compare numbers so 1.10 sorts after 1.9.
+    if tuple(map(int, version.split("."))) < tuple(map(int, release.split("."))):
+        return f"{version}   Update available to {release}"
+    return f"{version}   Ahead of {release}"
+
+
+def package_status(path, version):
+    """Compare system packages with the local APT index without refreshing it."""
+    if shutil.which("apt-cache") and shutil.which("dpkg-query"):
+        owner = output("dpkg-query", "-S", path)
+        if owner and owner.partition(":")[0] in ("nano", "tldr", "tldr-hs"):
+            policy = output("apt-cache", "policy", owner.partition(":")[0]) or ""
+            match = re.search(r"Installed: (\S+)\s+Candidate: (\S+)", policy)
+            if match and "(none)" not in match.groups():
+                if match[1] == match[2]:
+                    return f"{version}   Up to date (APT cache)"
+                return f"{version}   APT candidate {match[2]}"
+    return f"{version}   Check package manager"
+
+
+def tool_check(item):
+    name, command = item
+    path = shutil.which(command)
+    if not path:
+        return f"{name}: Missing"
+    result = output(path, "--version")
+    if result is None:
+        return f"{name}: Version check failed"
+    match = re.search(r"\b\d+(?:\.\d+)+\b", result)
+    if not match:
+        return f"{name}: Version unknown"
+    version = match[0]
+    if name == "Nano" or (name == "tldr" and not Path(path).resolve().is_relative_to(root)):
+        return f"{name}: {package_status(path, version)}"
+    state = comparison(version, latest(name))
+    if name == "Ollama":
+        state += "\n  Server " + ("responding" if output(path, "list") is not None else "unreachable")
+    if name == "Codebase Memory":
+        setting = output(path, "config", "get", "auto_index")
+        state += "\n  Auto-index " + {"true": "on", "false": "off"}.get(setting, "unknown")
+    return f"{name}: {state}"
+
+
+def local_checks(shortcut):
+    yield "# Settings"
+    yield "Shift+Win+S: " + ("Disabled" if shortcut == "Enable" else shortcut)
+    try:
+        expected = "<!-- linux-custom-commands -->\n" + instruction_body() + "\n<!-- /linux-custom-commands -->"
+        for name, file in zip(("Codex", "Claude"), instruction_files()):
+            text = file.read_text() if file.is_file() else ""
+            status = "Up to date" if expected in text else "Needs refresh" if "<!-- linux-custom-commands -->" in text else "Missing"
+            yield f"{name} prompt: {status}"
+    except (OSError, UnicodeError):
+        yield "Prompt check failed"
+    yield "# Commands compared with this checkout"
+    for source in sorted((repo / "commands").iterdir()):
+        if not source.is_file() or not os.access(source, os.X_OK):
+            continue
+        target = root / "bin" / source.name
+        active = shutil.which(source.name)
+        try:
+            if active and Path(active) != target:
+                state = "External command on PATH"
+            elif not target.is_file():
+                state = "Missing"
+            elif not os.access(target, os.X_OK):
+                state = "Not executable"
+            elif not filecmp.cmp(source, target, shallow=False):
+                state = "Differs from checkout"
+            else:
+                state = "Up to date" if active else "Installed outside PATH"
+        except OSError:
+            state = "Check failed"
+        yield f"{source.name}: {state}"
+
+
+def status_report(shortcut):
+    commands = {
+        "Ollama": "ollama", "Codebase Memory": "codebase-memory-mcp",
+        "VS Code": "code", "Chrome": "google-chrome-stable" if shutil.which("google-chrome-stable") else "google-chrome",
+        "Codex": "codex", "Claude Code": "claude", "RTK": "rtk", "ast-grep": "ast-grep",
+        "Nano": "nano", "tldr": "tldr",
+    }
+    # Only open network connections on request. Check independent publishers in parallel.
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        remote = pool.submit(latest, "Chrinux")
+        plugin = pool.submit(latest, "Ponytail")
+        rows = list(pool.map(tool_check, commands.items()))
+    head = output("git", "rev-parse", "HEAD")
+    upstream = remote.result()
+    state = "Unknown" if not head or not upstream else "Up to date" if head == upstream else "Differs from GitHub main"
+    lines = ["# Installed versions", "Chrinux commit: " + state, *rows, "# Ponytail cache"]
+    for name, file in zip(("Codex", "Claude"), instruction_files()):
+        cache = file.parent / "plugins/cache/ponytail/ponytail"
+        versions = [d.name for d in cache.glob("*") if d.is_dir() and re.fullmatch(r"\d+(?:\.\d+)+", d.name)]
+        state = comparison(versions[0], plugin.result()) if len(versions) == 1 else "Multiple versions" if versions else "Missing"
+        lines.append(f"{name}: {state}")
+    return "\n".join([*lines, *local_checks(shortcut)])

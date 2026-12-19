@@ -39,11 +39,15 @@ def replace_block(file, tag, body):
     print(file)
 
 
-def refresh():
+def instruction_files():
     codex = Path(os.getenv("CODEX_HOME") or home / ".codex")
     claude = Path(os.getenv("CLAUDE_CONFIG_DIR") or home / ".claude")
     override = codex / "AGENTS.override.md"
     instructions = override if override.is_file() and override.stat().st_size else codex / "AGENTS.md"
+    return instructions, claude / "CLAUDE.md"
+
+
+def instruction_body():
     body = f"""## Personal Linux commands
 
 When I ask to create a personal Linux command from any directory, read
@@ -61,7 +65,12 @@ Use available agent models and skills. Keep credentials, private paths and infra
 {shared.read_text().rstrip()}"""
     if private.is_file() and private.read_text().strip():
         body += "\n\n## Private additions\n\n" + private.read_text().rstrip()
-    for file in (instructions, claude / "CLAUDE.md"):
+    return body
+
+
+def refresh():
+    body = instruction_body()
+    for file in instruction_files():
         replace_block(file, "linux-custom-commands", body)
     print("Start new Codex and Claude Code sessions to load the changes.")
 

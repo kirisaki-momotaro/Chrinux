@@ -6,6 +6,8 @@ PROMPT.md contains shareable preferences. Keep local additions, private original
 
 Keep option descriptions in setup.py and confirmation dialogs in terminal_ui.py. Default to No, include the consequences and show the diff before publishing. The in-app guide reads README.md. For menu changes, check the compact spaniel at 50×21, the full sprite at 80×27, keyboard navigation and cancellation. Test screenshot changes with GSETTINGS_BACKEND=keyfile and a temporary XDG_CONFIG_HOME. Exercise SSH and publishing with temporary checkouts and fake identities. Keep SSH selection local to the checkout. Publish only the reviewed file after confirmation.
 
+Keep prompt actions in one menu each. Preserve the private preferences file when changing the UI. Add read-only checks in tool_status.py for new tools, with fixed public release URLs and offline tests. Never display raw agent instructions or subprocess errors in the report. Keep version comparisons separate from service health.
+
 ## Personal Linux commands
 
 Test Chrome package selection with stub downloads and package managers. Keep browser installation opt-in.

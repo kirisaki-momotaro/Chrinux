@@ -135,8 +135,13 @@ with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return
     assert menu(screen) == "publish-command"
     screen.getch.side_effect = [ord("j"), 10]
     assert menu(screen) == "apply"
-    screen.getch.side_effect = [10] + [ord("j")] * 5 + [10]
-    assert menu(screen) == {"agents"}
+    assert not set(ui["dashboard"]).intersection(ui["prompts"])
+    assert "edit" not in ui["prompts"] and "agents" not in ui["tools"]
+    with patch.dict(menu.__globals__, status_report=Mock(return_value="summary"), panel=Mock()) as env:
+        screen.getch.side_effect = [ord("v"), ord("j"), ord("j"), ord("j"), 10, ord("q")]
+        assert not menu(screen)
+        assert env["panel"].call_count == 2
+        env["panel"].assert_called_with(screen, "Installation status", "summary")
     from terminal_ui import panel
     with patch.object(curses, "newwin") as window:
         box = window.return_value
@@ -149,6 +154,24 @@ with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return
 
 from pathlib import Path
 import os
+
+import tool_status as status
+assert "Update available" in status.comparison("1.9", "1.10")
+assert "Ahead" in status.comparison("1.10", "1.9")
+assert "Latest unknown" in status.comparison("1.10", None)
+with patch.object(status, "urlopen", side_effect=TimeoutError):
+    assert status.latest("Ollama") is None
+with patch.object(status.shutil, "which", return_value=None):
+    assert "Missing" in status.tool_check(("Ollama", "ollama"))
+with patch.object(status, "latest", return_value="1.2.3"), patch.object(status, "output", side_effect=[None, "ollama version is 1.2.3", None]):
+    assert "failed" in status.tool_check(("Ollama", "ollama"))
+    check = status.tool_check(("Ollama", "ollama"))
+    assert "Up to date" in check and "unreachable" in check
+checks = list(status.local_checks("Enabled"))
+assert "Codex prompt: Up to date" in checks and "Claude prompt: Up to date" in checks
+assert "private example rule" not in str(checks)
+status.instruction_files()[1].write_text("<!-- linux-custom-commands -->")
+assert "Claude prompt: Needs refresh" in list(status.local_checks("Enabled"))
 
 publish = runpy.run_path("agent_prompt.py")["publish"]
 candidate = Path(os.environ["HOME"]) / "example"

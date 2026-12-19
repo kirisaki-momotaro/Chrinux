@@ -11,6 +11,7 @@ import textwrap
 from pathlib import Path
 
 from terminal_ui import confirm, panel
+from tool_status import status_report
 
 repo = Path(__file__).resolve().parent
 home = Path.home()
@@ -25,7 +26,6 @@ tools = {
     "ollama": ("Ollama", "Install Ollama locally. Run ai later to choose and download a model."),
     "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
     "claude": ("Claude Code", "Install or update Claude Code using its official installer."),
-    "agents": ("Install shared prompt", "Apply shared and private rules to Codex and Claude Code in all projects."),
     "chrome": ("Google Chrome", "Install or update Chrome Stable system-wide from Google's Linux package."),
     "rtk": ("RTK", "Shorten command output for AI agents. RTK asks which agents to configure."),
     "ponytail": ("Ponytail", "Add or update the plugin that guides Codex and Claude toward simpler code."),
@@ -34,9 +34,7 @@ tools = {
     "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }
 prompts = {
-    "edit": ("Edit private additions", "Edit private rules in Nano. They apply on this machine and stay out of Git."),
     "--shared": ("Edit shared PROMPT.md", "Edit the shared prompt locally. Publishing requires a separate action."),
-    "apply": ("Apply global instructions", "Rebuild global instructions from shared rules and your local additions."),
     "pull": ("Pull shared updates", "Pull GitHub updates and apply the shared prompt to both agents locally."),
     "push": ("Review and push shared edits", "Review the shared prompt diff. Confirm to push only PROMPT.md publicly."),
     "project": ("Adapt current project", "Preview rules for this Git project. Save locally after confirmation."),
@@ -47,11 +45,10 @@ dashboard = {
     "tools": ("Install or update tools", "Choose commands, editors, AI tools and desktop shortcuts for this machine."),
     "apply": ("Install shared prompt", "Apply shared and private rules to Codex and Claude Code in all projects."),
     "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
-    "prompts": ("Agent prompts", "Edit private or shared rules and sync them between machines via Git."),
-    "project": ("Adapt current project", "Preview rules for this Git project. Save locally after confirmation."),
+    "status": ("Installation status", "Check local tools and compare versions online. No updates are installed."),
+    "prompts": ("Agent prompts", "Edit, pull or publish shared rules, or adapt them to the current project."),
     "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
     "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
-    "push": ("Publish shared prompt", "Review and push only PROMPT.md to GitHub. Published changes are public."),
     "publish-command": ("Publish a command", "Pick one command, review the diff and confirm a public push to GitHub."),
 }
 
@@ -210,8 +207,6 @@ def menu(screen):
         screenshot_status = "Enabled" if has_shortcut(bindings) else "Enable"
     installed = {
         "commands": (root / "bin/chrinux-setup").exists(),
-        "agents": any((codex / name).is_file() and "linux-custom-commands" in (codex / name).read_text()
-                      for name in ("AGENTS.md", "AGENTS.override.md")),
         "ponytail": any((base / "plugins/cache/ponytail/ponytail").exists() for base in (codex, claude)),
         "vscode": shutil.which("code"),
         "chrome": shutil.which("google-chrome-stable") or shutil.which("google-chrome"),
@@ -271,7 +266,7 @@ def menu(screen):
             if not checklist:
                 line(index - first + first_row, f" {'>' if cursor == index else ' '} {name:<{content_width - 4}}", highlight if cursor == index else style("cream"))
                 continue
-            action = "Update" if installed.get(tool, shutil.which(tool)) else "Install"
+            action = "Detected" if installed.get(tool, shutil.which(tool)) else "Install"
             if tool == "commands" and installed[tool]:
                 action = "Add missing"
             mark = "x" if tool in selected else " "
@@ -283,12 +278,21 @@ def menu(screen):
                  highlight if cursor == index else style("cream"))
             if cursor != index:
                 screen.addstr(top + row, left + content_width - 13, action, style("mint" if tool in selected else "peach"))
-        line(footer, " p Prompts   s SSH key   ? Help" if options is dashboard else " Esc Back to home   ? Help", accent)
+        line(footer, " p Prompts   s SSH key   v Status   ? Help" if options is dashboard else " Esc Back to home   v Status   ? Help", accent)
         line(footer + 1, " Up/Down move   Enter choose   q quit" if not checklist else
              " Up/Down move   Space toggle   Enter run   q quit", lilac)
         key = screen.getch()
         if key == ord("q") or (key == 27 and options is dashboard):
             return set()
+        if key in (ord("v"), ord("V")) or (
+            key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "status"
+        ):
+            screen.erase()
+            line(1, " Checking installations and latest versions...", accent)
+            screen.refresh()
+            panel(screen, "Installation status", status_report(screenshot_status))
+            screen.clear()
+            continue
         if key in (ord("?"), ord("h")) or (
             key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "docs"
         ):
@@ -354,8 +358,6 @@ def install(tool):
                             "Yes refreshes all Chrinux commands and tldr. Matching aliases and functions will be overridden in new shells.\n\nNo installs only missing commands and keeps existing names.")
         args = ["--overwrite"] if overwrite else []
         run(repo / "install.sh", *args)
-    elif tool == "agents":
-        run(repo / "setup-agents.sh")
     elif tool == "ponytail":
         run("bash", "dependencies.sh", "agents")
         ponytail()
@@ -377,13 +379,14 @@ def main():
         return 0 if sys.argv[1:] == ["--help"] else 2
     local_bin = str(prefix / "bin")
     original_path = os.environ["PATH"]
-    os.environ["PATH"] = local_bin + ":" + original_path
     os.environ["CHRINUX_MENU"] = "yes"
     while True:
         selected = curses.wrapper(menu)
         if not selected:
             return 0
+        os.environ["PATH"] = local_bin + ":" + original_path
         result = run_selection(selected, local_bin, original_path)
+        os.environ["PATH"] = original_path
         if input("\nEnter: back to menu    q: quit  ").strip().lower() == "q":
             return result
 
@@ -394,11 +397,7 @@ def run_selection(selected, local_bin, original_path):
             return 0
         # Preserve the caller's working directory for project detection.
         return subprocess.call([repo / "setup-agents.sh", selected])
-    if selected & {"commands", "agents"}:
-        if confirm_prompt():
-            selected.add("agents")
-        else:
-            selected.discard("agents")
+    apply_prompt = "commands" in selected and confirm_prompt()
     failures = []
     for tool, (name, _) in tools.items():
         if tool not in selected:
@@ -412,6 +411,8 @@ def run_selection(selected, local_bin, original_path):
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             failures.append(name)
             print(f"Failed to set up {name} — {error}", file=sys.stderr)
+    if apply_prompt and subprocess.call([repo / "setup-agents.sh", "apply"]):
+        failures.append("Shared prompt")
     if selected & {"codex", "claude", "rtk", "memory", "ast-grep", "vscode"} and local_bin not in original_path.split(":"):
         print('Add this to your shell startup file: export PATH="$HOME/.local/bin:$PATH"')
     if "commands" in selected and not shutil.which("code"):

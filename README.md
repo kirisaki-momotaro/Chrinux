@@ -19,11 +19,10 @@ Chrinux opens a keyboard menu with a chestnut pixel cocker spaniel. The portrait
 | Install or update tools | Use Space to toggle items, then Enter to run. With no checkmarks, Enter runs the highlighted item. **Commands + tldr + Nano** starts selected on new machines. |
 | Install shared prompt | Asks whether to apply your shared and private preferences to Codex and Claude Code across all projects. Choose **y** to install or refresh. |
 | Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Preserves external command conflicts and your overwrite setting. |
-| Agent prompts (**p**) | Edit private or shared rules, pull updates, or review and push the shared prompt. |
-| Adapt current project | Preview local guidance from the current project's build files. |
+| Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
+| Agent prompts (**p**) | Edit, pull or publish the shared prompt, or adapt it to the current project. |
 | Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
 | Help and documentation (**?**) | Read this guide offline. Scroll with the arrows or Page Up/Down, jump between sections with [ and ], and press Esc to return. |
-| Publish shared prompt | Review and confirm a commit containing only PROMPT.md. |
 | Publish a command | Choose one changed executable in `commands/`, review its diff and confirm the push. |
 
 ### Confirming changes
@@ -44,7 +43,13 @@ This repo is public. Review every diff and your Git author identity before publi
 
 ### Optional tools
 
-Optional tools start unchecked. A detected tool shows **Update**. Selecting it runs the latest installer. Tools managed by another package manager may have a separate copy on PATH.
+Press **v** in any menu to check installation status. Use **[** and **]** to switch sections and **Esc** to return. Reopen to refresh. This check installs nothing.
+
+- Chrinux checks version commands and compares releases using public endpoints at GitHub, Microsoft, Google, npm and PyPI. The requests use fixed URLs and exclude prompts, local paths and installed version numbers. **Latest unknown** means the release could not be verified. System Nano and tldr use the local APT index where available, which can be stale.
+- **Up to date** compares versions. Ollama server connectivity and Codebase Memory auto-index are checked separately. Cached Ponytail versions do not prove the plugin is enabled. The checks do not test account sign-in or launch graphical apps.
+- Chrinux compares its commit to GitHub main, installed command files to the local checkout and both agents’ managed instructions to the current prompt. External commands take priority when they appear earlier on PATH.
+
+Optional tools start unchecked. **Detected** means Chrinux found the tool on this machine. Selecting it runs the latest installer. Tools managed by another package manager may have a separate copy on PATH.
 
 | Optional selection | Setup |
 | --- | --- |
@@ -101,14 +106,14 @@ Run **`chrinux` and press `p`** for Agent prompts. Use the arrow keys and Enter 
 
 | Action | Terminal shortcut | What changes |
 | --- | --- | --- |
-| Edit private additions | `chrinux prompt` | Opens `~/.config/chrinux/preferences.md` in Nano. Respects `XDG_CONFIG_HOME`. These rules stay on this machine and are included in both agents' global instructions. |
 | Edit shared PROMPT.md | `chrinux prompt --shared` | Opens [PROMPT.md](PROMPT.md) in the Chrinux checkout. Anyone who can read the repo can see published edits. |
-| Apply global instructions | `chrinux prompt apply` | Rebuilds the managed sections after manual edits or a checkout move. |
 | Review and push shared edits | `chrinux prompt push` | Shows the diff and asks before committing only PROMPT.md and pushing to main. It stops if local and remote history differ. |
 | Pull shared updates | `chrinux prompt pull` | Fast-forwards the Chrinux checkout and reapplies preferences on this machine. Rerun setup separately to refresh installed commands. |
 | Adapt current project | `chrinux project` | Previews local guidance based on known build files in the current Git root, frontend and backend. On approval, updates marked instructions in AGENTS.md and imports them from CLAUDE.md. No project commit or push. |
 
-For example, run `chrinux prompt --shared`, add “Show the test command after each bug fix”, then press Ctrl+O, Enter and Ctrl+X. Both editors reapply the rules automatically. Restart agent sessions to load changes. Run `chrinux prompt push` to publish the shared change, then `chrinux prompt pull` on your other machines.
+For example, run `chrinux prompt --shared`, add “Show the test command after each bug fix”, then press Ctrl+O, Enter and Ctrl+X. Chrinux reapplies the rules when Nano exits. Restart agent sessions to load changes. Run `chrinux prompt push` to publish the shared change, then `chrinux prompt pull` on your other machines.
+
+For machine-only rules, edit `~/.config/chrinux/preferences.md` in Nano (under `XDG_CONFIG_HOME` if set), then choose **Install shared prompt** on the home screen or run `chrinux prompt apply`. The existing `chrinux prompt` shortcut still opens that file and applies edits on exit. Both agents can read these rules. Chrinux excludes them from Git.
 
 Global preferences ask agents to inspect each project's actual layout and test commands. The optional project preview uses local filename checks and works offline. It leaves your private additions out of project files. Keep credentials and sensitive infrastructure details out of all prompts. The shared push checks for common credential patterns and personal home paths. Review the diff before confirming.
 
