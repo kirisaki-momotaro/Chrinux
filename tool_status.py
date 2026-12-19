@@ -10,7 +10,7 @@ import shutil
 import subprocess
 from urllib.request import urlopen
 
-from agent_prompt import instruction_body, instruction_files, repo
+from agent_prompt import instruction_body, instruction_files, prompt_choices, prompt_names, repo
 
 root = Path.home() / ".local/share/linux-custom-commands"
 github = "https://api.github.com/repos/"
@@ -107,10 +107,17 @@ def local_checks(shortcut):
     yield "# Settings"
     yield "Shift+Win+S: " + ("Disabled" if shortcut == "Enable" else shortcut)
     try:
-        expected = "<!-- linux-custom-commands -->\n" + instruction_body() + "\n<!-- /linux-custom-commands -->"
+        enabled = prompt_choices()
+        yield "# Prompts: " + (", ".join(name for key, name in prompt_names.items() if key in enabled) or "Off")
+        expected = "<!-- linux-custom-commands -->\n" + instruction_body(enabled) + "\n<!-- /linux-custom-commands -->"
         for name, file in zip(("Codex", "Claude"), instruction_files()):
             text = file.read_text() if file.is_file() else ""
-            status = "Up to date" if expected in text else "Needs refresh" if "<!-- linux-custom-commands -->" in text else "Missing"
+            if not enabled:
+                if "<!-- linux-custom-commands -->" not in text:
+                    continue
+                status = "Needs refresh"
+            else:
+                status = "Up to date" if expected in text else "Needs refresh" if "<!-- linux-custom-commands -->" in text else "Missing"
             yield f"{name} prompt: {status}"
     except (OSError, UnicodeError):
         yield "Prompt: Check failed"

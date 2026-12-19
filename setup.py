@@ -10,6 +10,7 @@ import sys
 import textwrap
 from pathlib import Path
 
+from agent_prompt import prompt_choices, prompt_names
 from terminal_ui import confirm, panel
 from tool_status import status_report
 
@@ -22,6 +23,8 @@ claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
 plugin = "ponytail@ponytail"
 tools = {
     "commands": ("Commands + tldr + Nano", "Install shell commands, tldr and Nano. Choose whether to replace conflicts."),
+    "workflow": (prompt_names["workflow"], "Help agents add commands and update the Chrinux repo with your approval."),
+    "mine": (prompt_names["mine"], "Use my coding and reply preferences in Codex and Claude across projects."),
     "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
     "ollama": ("Ollama", "Install Ollama locally. Run ai later to choose and download a model."),
     "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
@@ -34,19 +37,20 @@ tools = {
     "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }
 prompts = {
-    "--shared": ("Edit shared PROMPT.md", "Edit the shared prompt locally. Publishing requires a separate action."),
-    "pull": ("Pull shared updates", "Pull GitHub updates and apply the shared prompt to both agents locally."),
-    "push": ("Review and push shared edits", "Review the shared prompt diff. Confirm to push only PROMPT.md publicly."),
+    "workflow": ("Edit Chrinux workflow", "Edit how agents add commands and update the repo. Keep {{CHRINUX_REPO}}."),
+    "mine": ("Edit My prompts", "Edit my coding and reply preferences in Nano. Keep personal data out."),
+    "pull": ("Pull prompt updates", "Pull GitHub updates and reapply only enabled prompts to both agents."),
+    "push-workflow": ("Publish Chrinux workflow", "Review WORKFLOW.md and confirm before publishing it publicly on GitHub."),
+    "push": ("Publish My prompts", "Review PROMPT.md and confirm before publishing it publicly on GitHub."),
     "project": ("Adapt current project", "Preview rules for this Git project. Save locally after confirmation."),
 }
 
 
 dashboard = {
-    "tools": ("Install or update tools", "Choose commands, editors, AI tools and desktop shortcuts for this machine."),
-    "apply": ("Install shared prompt", "Apply shared and private rules to Codex and Claude Code in all projects."),
+    "tools": ("Install or update tools", "Choose tools, prompts and desktop shortcuts for this machine."),
+    "prompts": ("Prompts", "Edit workflow or personal rules. Turn each on or off in tool setup."),
     "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
     "status": ("Installation status", "Check local tools and compare versions online. No updates are installed."),
-    "prompts": ("Agent prompts", "Edit, pull or publish shared rules, or adapt them to the current project."),
     "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
     "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
     "publish-command": ("Publish a command", "Pick one command, review the diff and confirm a public push to GitHub."),
@@ -221,6 +225,8 @@ def menu(screen):
         "memory": shutil.which("codebase-memory-mcp"),
     }
     selected = set() if installed["commands"] else {"commands"}
+    initial_prompts = prompt_choices()
+    enabled = initial_prompts.copy()
     cursor = 0
     while True:
         checklist = options is tools
@@ -251,7 +257,7 @@ def menu(screen):
         if checklist:
             title = "Setup tools"
         elif options is prompts:
-            title = "Agent prompts"
+            title = "Prompts"
         elif options is not dashboard:
             title = "GitHub SSH key"
         description = options[keys[cursor]][1]
@@ -273,7 +279,7 @@ def menu(screen):
             start = min(3, room)
         for index, detail in enumerate(details):
             line(start + index, " " + detail, style("cream"))
-        status = f"{len(selected)} selected" if checklist else f"{cursor + 1} of {len(keys)}"
+        status = f"Tools {len(selected)}  Prompts {len(enabled)}" if checklist else f"{cursor + 1} of {len(keys)}"
         line(first_row - 1, " " + status, style("honey"))
         visible = min(12, height - first_row - 2)
         first = max(0, cursor - visible + 1)
@@ -285,7 +291,10 @@ def menu(screen):
             action = "Detected" if installed.get(tool, shutil.which(tool)) else "Install"
             if tool == "commands" and installed[tool]:
                 action = "Add missing"
-            mark = "x" if tool in selected else " "
+            checked = tool in selected or tool in enabled
+            if tool in prompt_names:
+                action = "On" if checked else "Off"
+            mark = "x" if checked else " "
             pointer = ">" if cursor == index else " "
             row = index - first + first_row
             if tool == "screenshot":
@@ -293,7 +302,7 @@ def menu(screen):
             line(row, f"{pointer} [{mark}] {name:<{content_width - 20}} {action:12}",
                  highlight if cursor == index else style("cream"))
             if cursor != index:
-                screen.addstr(top + row, left + content_width - 13, action, style("mint" if tool in selected else "peach"))
+                screen.addstr(top + row, left + content_width - 13, action, style("mint" if checked else "peach"))
         line(footer, " p Prompts   s SSH key   v Status   ? Help" if options is dashboard else " Esc Back to home   v Status   ? Help", accent)
         line(footer + 1, " Up/Down move   Enter choose   q quit" if not checklist else
              " Up/Down move   Space toggle   Enter run   q quit", lilac)
@@ -330,10 +339,14 @@ def menu(screen):
             cursor = (cursor + (-1 if key in (curses.KEY_UP, ord("k")) else 1)) % len(keys)
         elif key == ord(" ") and checklist:
             tool = keys[cursor]
-            selected.symmetric_difference_update({tool})
+            target = enabled if tool in prompt_names else selected
+            target.symmetric_difference_update({tool})
         elif key in (10, 13, curses.KEY_ENTER):
             if checklist:
-                return selected or {keys[cursor]}
+                # Turning off the last prompt must never run the highlighted installer.
+                if not selected and enabled == initial_prompts and keys[cursor] not in prompt_names:
+                    selected.add(keys[cursor])
+                return selected | enabled | {"configure"}
             choice = keys[cursor]
             if choice == "ssh":
                 options, cursor = ssh_choices(), 0
@@ -385,13 +398,9 @@ def install(tool):
         run("bash", "dependencies.sh", tool)
 
 
-def confirm_prompt():
-    return confirm("Install shared prompt?", "Apply the shared prompt and your private additions to Codex and Claude Code across all projects. This refreshes only the Chrinux sections in your global instructions.")
-
-
 def main():
     if len(sys.argv) > 1 or not sys.stdin.isatty() or not sys.stdout.isatty():
-        print("Usage: chrinux | chrinux prompt [--shared|apply|pull|push] | chrinux project")
+        print("Usage: chrinux | chrinux prompt [workflow|mine|apply|pull|push|push-workflow] | chrinux project")
         return 0 if sys.argv[1:] == ["--help"] else 2
     local_bin = str(prefix / "bin")
     original_path = os.environ["PATH"]
@@ -409,14 +418,11 @@ def main():
 
 def run_selection(selected, local_bin, original_path):
     if isinstance(selected, str):
-        if selected == "apply" and not confirm_prompt():
-            return 0
         # Preserve the caller's working directory for project detection.
         return subprocess.call([repo / "setup-agents.sh", selected])
-    apply_prompt = "commands" in selected and confirm_prompt()
     failures = []
     for tool, (name, _) in tools.items():
-        if tool not in selected:
+        if tool in prompt_names or tool not in selected:
             continue
         if tool in {"vscode", "chrome", "codex", "claude", "ollama", "rtk", "memory", "ponytail", "ast-grep"}:
             if not confirm(f"Install or update {name}?", tools[tool][1] + " This can replace the installed version and change local configuration."):
@@ -427,8 +433,10 @@ def run_selection(selected, local_bin, original_path):
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             failures.append(name)
             print(f"Failed to set up {name} — {error}", file=sys.stderr)
-    if apply_prompt and subprocess.call([repo / "setup-agents.sh", "apply"]):
-        failures.append("Shared prompt")
+    if "configure" in selected:
+        enabled = sorted(selected & prompt_names.keys())
+        if subprocess.call([repo / "setup-agents.sh", "configure", *enabled]):
+            failures.append("Prompts")
     if selected & {"codex", "claude", "rtk", "memory", "ast-grep", "vscode"} and local_bin not in original_path.split(":"):
         print('Add this to your shell startup file: export PATH="$HOME/.local/bin:$PATH"')
     if "commands" in selected and not shutil.which("code"):

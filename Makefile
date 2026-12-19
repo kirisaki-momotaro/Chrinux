@@ -2,7 +2,7 @@
 help:
 	@echo "make setup    Open Chrinux"
 	@echo "make install  Install missing commands"
-	@echo "make agents   Apply global preferences"
+	@echo "make agents   Refresh enabled prompts"
 	@echo "make test     Run smoke checks"
 
 setup:

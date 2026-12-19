@@ -16,11 +16,10 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 
 | Home menu | What it does |
 | --- | --- |
-| Install or update tools | Use Space to toggle items, then Enter to run. With no checkmarks, Enter runs the highlighted item. **Commands + tldr + Nano** starts selected on new machines. |
-| Install shared prompt | Asks whether to apply your shared and private preferences to Codex and Claude Code across all projects. Choose **y** to install or refresh. |
+| Install or update tools | Use Space to toggle tools and prompts, then Enter to apply. **Commands + tldr + Nano** and **Chrinux workflow** start checked on new machines. |
+| Prompts (**p**) | Edit either prompt in Nano, pull updates, review a publication or adapt the current project. |
 | Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Preserves external command conflicts and your overwrite setting. |
 | Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
-| Agent prompts (**p**) | Edit, pull or publish the shared prompt, or adapt it to the current project. |
 | Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
 | Help and documentation (**?**) | Read this guide offline. Scroll with the arrows or Page Up/Down, jump between sections with [ and ], and press Esc to return. |
 | Publish a command | Choose one changed executable in `commands/`, review its diff and confirm the push. |
@@ -29,7 +28,7 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 
 Dialogs start with **No** selected. Use **Left/Right** or **Tab** to choose, then **Enter** to confirm. **y** accepts immediately. **n** and **Esc** choose No. Scroll long previews with the arrows or Page Up/Down. After an action, press Enter to return to the menu or type q and press Enter to quit.
 
-**Overwrite existing commands?** appears when you run command setup. **No** installs missing commands only. **Yes** refreshes managed commands and tldr, and gives them priority over matching aliases and functions in new shells. The separate shared prompt question controls global instructions for both agents.
+**Overwrite existing commands?** appears when you run command setup. **No** installs missing commands only. **Yes** refreshes managed commands and tldr, and gives them priority over matching aliases and functions in new shells. To change only prompt settings, leave tools unchecked, highlight either prompt and press Enter.
 
 Before a push, review the complete diff in the dialog. Confirming creates a public commit and pushes it to main. Declining leaves the edits local.
 
@@ -95,7 +94,12 @@ This adds new commands. To refresh **all** copies, including tldr, and take prec
 
 ## Global Codex and Claude Code workflow
 
-Select **Install shared prompt** in Chrinux or run `./setup-agents.sh` once per machine. Repeat after moving the checkout. The installer writes a marked block containing the checkout path, the shared preferences and your private additions into both global files. It preserves text outside the block. The rules apply to new sessions in existing and future projects. Each agent loads them subject to its own settings, instruction limits and local project rules.
+Open **Install or update tools**. Choose each prompt independently with Space and press Enter. These settings apply to new Codex and Claude Code sessions across projects.
+
+- **Chrinux workflow** starts on. It tells agents where the checkout is, how to test and update the command repository, and when to ask permission and check privacy. It never grants automatic publishing permission.
+- **My prompts** starts off. It adds your coding and communication preferences from PROMPT.md plus machine-only additions. It works independently of the Chrinux workflow.
+
+Chrinux remembers both settings in `~/.config/chrinux/enabled-prompts` (respects `XDG_CONFIG_HOME`). Older combined installations keep both enabled. Turning off an installed prompt asks for confirmation and preserves the templates and unrelated instructions. Run `chrinux prompt apply` to refresh the current selection after moving the checkout. Agents may also apply project rules and instruction limits.
 
 | Agent | Global file |
 | --- | --- |
@@ -104,20 +108,22 @@ Select **Install shared prompt** in Chrinux or run `./setup-agents.sh` once per 
 
 ### Edit, sync and adapt your prompt
 
-Run **`chrinux` and press `p`** for Agent prompts. Use the arrow keys and Enter to choose one action. Press `p` again to return home. The prompt menu runs independently of pending installation selections.
+Run **`chrinux` and press `p`** for **Prompts**. Use the arrow keys and Enter to choose one action. Press `p` again to return home. The prompt menu runs independently of pending installation selections.
 
 | Action | Terminal shortcut | What changes |
 | --- | --- | --- |
-| Edit shared PROMPT.md | `chrinux prompt --shared` | Opens [PROMPT.md](PROMPT.md) in the Chrinux checkout. Anyone who can read the repo can see published edits. |
-| Review and push shared edits | `chrinux prompt push` | Shows the diff and asks before committing only PROMPT.md and pushing to main. It stops if local and remote history differ. |
-| Pull shared updates | `chrinux prompt pull` | Fast-forwards the Chrinux checkout and reapplies preferences on this machine. Rerun setup separately to refresh installed commands. |
+| Edit Chrinux workflow | `chrinux prompt workflow` | Opens [WORKFLOW.md](WORKFLOW.md). Keep `{{CHRINUX_REPO}}` so installation fills in the local path. |
+| Edit My prompts | `chrinux prompt mine` | Opens [PROMPT.md](PROMPT.md) for your general preferences. |
+| Pull prompt updates | `chrinux prompt pull` | Fast-forwards the checkout and reapplies enabled prompts. Refresh installed commands separately. |
+| Publish Chrinux workflow | `chrinux prompt push-workflow` | Review and confirm a public push of WORKFLOW.md only. |
+| Publish My prompts | `chrinux prompt push` | Review and confirm a public push of PROMPT.md only. |
 | Adapt current project | `chrinux project` | Previews local guidance based on known build files in the current Git root, frontend and backend. On approval, updates marked instructions in AGENTS.md and imports them from CLAUDE.md. No project commit or push. |
 
-For example, run `chrinux prompt --shared`, add “Show the test command after each bug fix”, then press Ctrl+O, Enter and Ctrl+X. Chrinux reapplies the rules when Nano exits. Restart agent sessions to load changes. Run `chrinux prompt push` to publish the shared change, then `chrinux prompt pull` on your other machines.
+For example, run `chrinux prompt mine`, add “Show the test command after each bug fix”, then press Ctrl+O, Enter and Ctrl+X. Chrinux reapplies an enabled prompt when Nano exits. Editing a disabled prompt leaves it off. Restart agent sessions to load changes. Run `chrinux prompt push` to publish this change, then `chrinux prompt pull` on your other machines.
 
-For machine-only rules, edit `~/.config/chrinux/preferences.md` in Nano (under `XDG_CONFIG_HOME` if set), then choose **Install shared prompt** on the home screen or run `chrinux prompt apply`. The existing `chrinux prompt` shortcut still opens that file and applies edits on exit. Both agents can read these rules. Chrinux excludes them from Git.
+For machine-only rules, edit `~/.config/chrinux/preferences.md` in Nano (under `XDG_CONFIG_HOME` if set), then enable **My prompts** in setup or, if already enabled, run `chrinux prompt apply`. The existing `chrinux prompt` shortcut still opens that file and applies edits if **My prompts** is enabled. Both agents can read these rules. Chrinux excludes them from Git.
 
-Global preferences ask agents to inspect each project's actual layout and test commands. The optional project preview uses local filename checks and works offline. It leaves your private additions out of project files. Keep credentials and sensitive infrastructure details out of all prompts. The shared push checks for common credential patterns and personal home paths. Review the diff before confirming.
+Global preferences ask agents to inspect each project's actual layout and test commands. The optional project preview uses local filename checks and works offline. It leaves your private additions out of project files. Keep credentials and sensitive infrastructure details out of all prompts. Each prompt push checks for common credential patterns and personal home paths. Review the diff before confirming.
 
 ### Verify the command workflow
 

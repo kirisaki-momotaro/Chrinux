@@ -74,7 +74,21 @@ mkdir -p "$CODEX_HOME" "$CLAUDE_CONFIG_DIR"
 echo "existing instructions" > "$CODEX_HOME/AGENTS.override.md"
 mkdir -p "$XDG_CONFIG_HOME/chrinux"
 echo "private example rule" > "$XDG_CONFIG_HOME/chrinux/preferences.md"
+# First run installs only the workflow. Opting out persists across refreshes.
 ./setup-agents.sh
+grep -Fq 'Wait for my answer' "$CLAUDE_CONFIG_DIR/CLAUDE.md"
+if grep -Fq 'private example rule' "$CLAUDE_CONFIG_DIR/CLAUDE.md"; then exit 1; fi
+./setup-agents.sh configure mine <<< n
+grep -Fq 'Wait for my answer' "$CLAUDE_CONFIG_DIR/CLAUDE.md"
+./setup-agents.sh configure mine <<< y
+grep -Fq 'private example rule' "$CLAUDE_CONFIG_DIR/CLAUDE.md"
+if grep -Fq 'Wait for my answer' "$CLAUDE_CONFIG_DIR/CLAUDE.md"; then exit 1; fi
+./setup-agents.sh configure <<< y
+./setup-agents.sh apply
+if grep -Fq 'linux-custom-commands' "$CODEX_HOME/AGENTS.override.md"; then exit 1; fi
+./setup-agents.sh configure workflow mine
+# Old installs have the combined block but no saved choices.
+rm "$XDG_CONFIG_HOME/chrinux/enabled-prompts"
 ./setup-agents.sh
 grep -Fx "existing instructions" "$CODEX_HOME/AGENTS.override.md"
 for file in "$CODEX_HOME/AGENTS.override.md" "$CLAUDE_CONFIG_DIR/CLAUDE.md"; do
@@ -130,12 +144,17 @@ with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return
         assert not menu(screen)
         assert any(call.args[2] == title for call in screen.addnstr.call_args_list)
     screen.getmaxyx.return_value = (24, 80)
+    settings = {"configure", "mine", "workflow"}
     screen.getch.side_effect = [10, curses.KEY_DOWN, ord(" "), 10]
-    assert menu(screen) == {"vscode"}
+    assert menu(screen) == {"configure", "mine"}
+    screen.getch.side_effect = [10, ord("j"), ord(" "), ord("j"), ord(" "), 10]
+    assert menu(screen) == {"configure"}
+    screen.getch.side_effect = [10] + [ord("j")] * 3 + [ord(" "), 10]
+    assert menu(screen) == settings | {"vscode"}
     screen.getch.side_effect = [10, ord("k"), ord(" "), 10]
-    assert menu(screen) == {"screenshot"}
+    assert menu(screen) == settings | {"screenshot"}
     screen.getch.side_effect = [10, ord("k"), ord("k"), ord(" "), 10]
-    assert menu(screen) == {"ast-grep"}
+    assert menu(screen) == settings | {"ast-grep"}
     screen.getch.side_effect = [ord(" "), ord("q")]
     assert not menu(screen)
     screen.getch.side_effect = [ord("p"), ord("k"), 10]
@@ -144,8 +163,10 @@ with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return
     assert menu(screen) == "ssh:default"
     screen.getch.side_effect = [ord("k"), 10]
     assert menu(screen) == "publish-command"
-    screen.getch.side_effect = [ord("j"), 10]
-    assert menu(screen) == "apply"
+    screen.getch.side_effect = [ord("j"), 10, 10]
+    assert menu(screen) == "workflow"
+    screen.getch.side_effect = [ord("p"), ord("j"), 10]
+    assert menu(screen) == "mine"
     assert not set(ui["dashboard"]).intersection(ui["prompts"])
     assert "edit" not in ui["prompts"] and "agents" not in ui["tools"]
     with patch.dict(menu.__globals__, status_report=Mock(return_value="summary"), panel=Mock()) as env:

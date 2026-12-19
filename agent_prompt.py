@@ -1,4 +1,4 @@
-"""Manage shared defaults, private additions, and local project guidance."""
+"""Manage the command workflow, personal preferences and local project guidance."""
 import os
 from pathlib import Path
 import re
@@ -10,9 +10,12 @@ import tempfile
 from terminal_ui import confirm
 
 repo = Path(__file__).resolve().parent
-shared = repo / "PROMPT.md"
+personal = repo / "PROMPT.md"
+workflow = repo / "WORKFLOW.md"
+prompt_names = {"workflow": "Chrinux workflow", "mine": "My prompts"}
 home = Path.home()
 private = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config") / "chrinux/preferences.md"
+choices_file = private.with_name("enabled-prompts")
 
 
 def replace_block(file, tag, body):
@@ -29,7 +32,12 @@ def replace_block(file, tag, body):
     else:
         before += "\n\n" if original else ""
         after = "\n"
-    updated = before + start + "\n" + body + "\n" + end + after
+    if body:
+        updated = before + start + "\n" + body + "\n" + end + after
+    else:
+        if not marker:
+            return
+        updated = before + after
     if updated != original:
         target = file.resolve()
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -47,39 +55,68 @@ def instruction_files():
     return instructions, claude / "CLAUDE.md"
 
 
-def instruction_body():
-    body = f"""## Personal Linux commands
+def prompts_installed():
+    return any(file.is_file() and "<!-- linux-custom-commands -->" in file.read_text()
+               for file in instruction_files())
 
-When I ask for a personal Linux command from any directory, ask me first:
-"Add this command to Chrinux and publish it on public GitHub, or keep it local?"
-Wait for my answer before changing Chrinux. If I already specified the scope, follow it.
-Keep local-only commands outside the checkout and project-specific tools in their project.
-For approved Chrinux additions, read `{repo}/AGENTS.md` and follow it in `{repo}`.
-Test and install the command. Commit and push only if I approved publication.
 
-Always check for private information before adding files, committing or pushing.
-Review new files, diffs, outgoing commits and author metadata for credentials, personal
-details, private paths and infrastructure. If unsure, stop and flag the location
-without quoting the sensitive value. Never publish private information.
+def prompt_choices():
+    """Keep earlier combined installs intact. New machines start with only the workflow."""
+    if choices_file.exists():
+        saved = set(choices_file.read_text().split())
+        if not saved <= prompt_names.keys():
+            sys.exit("Unknown prompt selection. Check the enabled-prompts settings file.")
+        return saved
+    for file in instruction_files():
+        if file.is_file():
+            block = file.read_text().partition("<!-- linux-custom-commands -->")[2].partition("<!-- /linux-custom-commands -->")[0]
+            if block:
+                return {key for key, heading in (("workflow", "## Personal Linux commands"), ("mine", "## Working preferences")) if heading in block}
+    return {"workflow"}
 
-## Working preferences
+
+def personal_body():
+    body = f"""## Working preferences
 
 For each project, first inspect its instructions, manifests, build targets and tests.
 Adapt the examples below to the actual stack and follow project conventions.
 Treat the example layout as guidance for matching frameworks only.
 Use available agent models and skills. Keep credentials, private paths and infrastructure details out of tracked instructions.
 
-{shared.read_text().rstrip()}"""
+{personal.read_text().rstrip()}"""
     if private.is_file() and private.read_text().strip():
         body += "\n\n## Private additions\n\n" + private.read_text().rstrip()
     return body
 
 
-def refresh():
-    body = instruction_body()
+def instruction_body(enabled):
+    parts = []
+    if "workflow" in enabled:
+        # Expand the checkout path locally so the published template stays portable.
+        parts.append(workflow.read_text().rstrip().replace("{{CHRINUX_REPO}}", str(repo)))
+    if "mine" in enabled:
+        parts.append(personal_body())
+    return "\n\n".join(parts)
+
+
+def refresh(enabled):
+    body = instruction_body(enabled)
+    if enabled and not body.strip():
+        sys.exit("The selected prompt is empty. Check the template before applying.")
     for file in instruction_files():
         replace_block(file, "linux-custom-commands", body)
+    choices_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    choices_file.write_text(" ".join(sorted(enabled)) + "\n")
     print("Start new Codex and Claude Code sessions to load the changes.")
+
+
+def configure(enabled):
+    removed = prompt_choices() - enabled
+    if removed and prompts_installed():
+        names = ", ".join(prompt_names[key] for key in sorted(removed))
+        if not confirm("Turn off prompts?", f"Remove {names} from Codex and Claude Code on this machine? Your template files and other instructions stay intact. No keeps your previous prompt settings."):
+            return
+    refresh(enabled)
 
 
 def git(*args):
@@ -182,7 +219,7 @@ def publish(path):
         sys.exit("The checkout changed during review. Run the command again.")
     if not tracked:
         git("add", "--intent-to-add", "--", name)
-    message = "docs: Update shared agent preferences" if path == shared else f"feat: Update {path.name} command"
+    message = f"docs: Update {path.name}" if path in (personal, workflow) else f"feat: Update {path.name} command"
     git("commit", "--only", "-m", message, "--", name)
     commit = git("rev-parse", "HEAD")
     if (git("rev-parse", commit + "^") != base or git("diff", "--name-only", base, commit) != name
@@ -228,33 +265,40 @@ def main(args):
     if args == ["project"]:
         project()
         return
-    if args in (["edit"], ["--shared"]):
-        target = shared if args == ["--shared"] else private
+    if args[:1] == ["configure"] and set(args[1:]) <= prompt_names.keys():
+        configure(set(args[1:]))
+        return
+    if args in (["edit"], ["--shared"], ["mine"], ["workflow"]):
+        target = {"edit": private, "workflow": workflow}.get(args[0], personal)
         if target == private:
             private.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             private.touch(mode=0o600, exist_ok=True)
             private.chmod(0o600)
         subprocess.run(["bash", repo / "dependencies.sh", "editor"], check=True)
         subprocess.run(["nano", target], check=True)
+        key = "workflow" if target == workflow else "mine"
+        if key not in prompt_choices() or not prompts_installed():
+            print("Saved. Enable", prompt_names[key], "in setup to use it.")
+            return
     elif len(args) == 1 and args[0].startswith("ssh:"):
         choose_ssh(args[0][4:])
         return
-    elif args in (["push"], ["publish-command"]):
+    elif args in (["push"], ["push-workflow"], ["publish-command"]):
         check_remote()
         if args == ["publish-command"]:
             path = pick_command()
             if path:
                 publish(path)
             return
-        if not publish(shared):
-            return
+        publish(workflow if args == ["push-workflow"] else personal)
+        return
     elif args in (["pull"], ["update"]):
         check_remote()
         details = "Fast-forward the Chrinux checkout from GitHub main. "
         if args == ["update"]:
             details += "Run the updated installer and replace managed command copies with the latest versions."
         else:
-            details += "Apply the updated shared prompt to both agents on this machine."
+            details += "Refresh enabled prompts for both agents on this machine."
         if not confirm("Pull Chrinux updates?", details):
             return
         git("pull", "--ff-only", "origin", "main")
@@ -262,8 +306,8 @@ def main(args):
             subprocess.run([repo / "install.sh", "--update"], cwd=repo, check=True)
             return
     elif args and args != ["apply"]:
-        sys.exit("Usage: chrinux prompt [--shared|apply|pull|push] or chrinux project")
-    refresh()
+        sys.exit("Usage: chrinux prompt [workflow|mine|apply|pull|push|push-workflow] or chrinux project")
+    refresh(prompt_choices())
 
 
 if __name__ == "__main__":
