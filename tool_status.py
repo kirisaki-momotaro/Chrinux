@@ -128,7 +128,7 @@ def local_checks(shortcut):
         target = root / "bin" / source.name
         active = shutil.which(source.name)
         try:
-            if active and Path(active) != target:
+            if active and (not target.exists() or not Path(active).samefile(target)):
                 state = "External command on PATH"
             elif not target.is_file():
                 state = "Missing"

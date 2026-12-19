@@ -11,7 +11,7 @@ import textwrap
 from pathlib import Path
 
 from agent_prompt import prompt_choices, prompt_names
-from terminal_ui import confirm, panel
+from terminal_ui import confirm, panel, setup_keyboard
 from tool_status import status_report
 
 repo = Path(__file__).resolve().parent
@@ -26,7 +26,7 @@ tools = {
     "workflow": (prompt_names["workflow"], "Help agents add commands and update the Chrinux repo with your approval."),
     "mine": (prompt_names["mine"], "Use my coding and reply preferences in Codex and Claude across projects."),
     "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
-    "ollama": ("Ollama", "Install Ollama locally. Run ai later to choose and download a model."),
+    "ollama": ("Ollama", "Install Ollama locally. Use Choose ai model to set the default for ai."),
     "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
     "claude": ("Claude Code", "Install or update Claude Code using its official installer."),
     "chrome": ("Google Chrome", "Install or update Chrome Stable system-wide from Google's Linux package."),
@@ -39,18 +39,22 @@ tools = {
 prompts = {
     "workflow": ("Edit Chrinux workflow", "Edit how agents add commands and update the repo. Keep {{CHRINUX_REPO}}."),
     "mine": ("Edit My prompts", "Edit my coding and reply preferences in Nano. Keep personal data out."),
+    "ai": ("Edit ai prompt", "Edit AI_PROMPT.md in Nano and apply locally. Publishing is separate."),
+    "apply-ai": ("Install ai prompt", "Apply the repo template to ai and back up your previous prompts locally."),
     "pull": ("Pull prompt updates", "Pull GitHub updates and reapply only enabled prompts to both agents."),
     "push-workflow": ("Publish Chrinux workflow", "Review WORKFLOW.md and confirm before publishing it publicly on GitHub."),
     "push": ("Publish My prompts", "Review PROMPT.md and confirm before publishing it publicly on GitHub."),
+    "push-ai": ("Publish ai prompt", "Review AI_PROMPT.md and confirm before publishing it publicly on GitHub."),
     "project": ("Adapt current project", "Preview rules for this Git project. Save locally after confirmation."),
 }
 
 
 dashboard = {
     "tools": ("Install or update tools", "Choose tools, prompts and desktop shortcuts for this machine."),
-    "prompts": ("Prompts", "Edit workflow or personal rules. Turn each on or off in tool setup."),
+    "prompts": ("Prompts", "Edit Chrinux workflow, My prompts or the ai prompt. Push separately."),
     "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
     "status": ("Installation status", "Check local tools and compare versions online. No updates are installed."),
+    "ai-model": ("Choose ai model", "See installed Ollama models, download more and set the default for ai."),
     "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
     "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
     "publish-command": ("Publish a command", "Pick one command, review the diff and confirm a public push to GitHub."),
@@ -201,7 +205,7 @@ def mascot(screen, top, left, sprite, style, color):
 
 
 def menu(screen):
-    curses.curs_set(0)
+    setup_keyboard()
     color = curses.has_colors() and not os.getenv("NO_COLOR")
     if color:
         curses.start_color()
@@ -400,7 +404,7 @@ def install(tool):
 
 def main():
     if len(sys.argv) > 1 or not sys.stdin.isatty() or not sys.stdout.isatty():
-        print("Usage: chrinux | chrinux prompt [workflow|mine|apply|pull|push|push-workflow] | chrinux project")
+        print("Usage: chrinux | chrinux prompt [workflow|mine|ai|apply|apply-ai|pull|push|push-workflow|push-ai] | chrinux project")
         return 0 if sys.argv[1:] == ["--help"] else 2
     local_bin = str(prefix / "bin")
     original_path = os.environ["PATH"]
@@ -418,6 +422,8 @@ def main():
 
 def run_selection(selected, local_bin, original_path):
     if isinstance(selected, str):
+        if selected == "ai-model":
+            return subprocess.call([repo / "commands/ai", "--choose-model"])
         # Preserve the caller's working directory for project detection.
         return subprocess.call([repo / "setup-agents.sh", selected])
     failures = []
@@ -433,6 +439,10 @@ def run_selection(selected, local_bin, original_path):
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             failures.append(name)
             print(f"Failed to set up {name} — {error}", file=sys.stderr)
+    if "commands" in selected and tools["commands"][0] not in failures and (root / "bin/ai").is_file():
+        if confirm("Choose the ai model?", "List installed Ollama models and select a default for ai. No keeps your current setting. You can also choose later from the home menu."):
+            if subprocess.call([repo / "commands/ai", "--choose-model"]):
+                failures.append("Choose ai model")
     if "configure" in selected:
         enabled = sorted(selected & prompt_names.keys())
         if subprocess.call([repo / "setup-agents.sh", "configure", *enabled]):

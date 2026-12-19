@@ -11,6 +11,7 @@ from terminal_ui import confirm
 
 repo = Path(__file__).resolve().parent
 personal = repo / "PROMPT.md"
+ai_template = repo / "AI_PROMPT.md"
 workflow = repo / "WORKFLOW.md"
 prompt_names = {"workflow": "Chrinux workflow", "mine": "My prompts"}
 home = Path.home()
@@ -219,7 +220,7 @@ def publish(path):
         sys.exit("The checkout changed during review. Run the command again.")
     if not tracked:
         git("add", "--intent-to-add", "--", name)
-    message = f"docs: Update {path.name}" if path in (personal, workflow) else f"feat: Update {path.name} command"
+    message = f"docs: Update {path.name}" if path in (personal, workflow, ai_template) else f"feat: Update {path.name} command"
     git("commit", "--only", "-m", message, "--", name)
     commit = git("rev-parse", "HEAD")
     if (git("rev-parse", commit + "^") != base or git("diff", "--name-only", base, commit) != name
@@ -262,6 +263,13 @@ def project():
 
 
 def main(args):
+    if args in (["ai"], ["apply-ai"]):
+        if args != ["apply-ai"]:
+            subprocess.run(["bash", repo / "dependencies.sh", "editor"], check=True)
+            subprocess.run(["nano", ai_template], check=True)
+        if confirm("Install ai prompt?", "Apply AI_PROMPT.md to all four ai modes on this machine? An existing prompt file is backed up locally. No leaves your checkout edits in place. Nothing is pushed."):
+            subprocess.run([repo / "commands/ai", "--apply-prompt"], check=True)
+        return
     if args == ["project"]:
         project()
         return
@@ -283,14 +291,14 @@ def main(args):
     elif len(args) == 1 and args[0].startswith("ssh:"):
         choose_ssh(args[0][4:])
         return
-    elif args in (["push"], ["push-workflow"], ["publish-command"]):
+    elif args in (["push"], ["push-workflow"], ["push-ai"], ["publish-command"]):
         check_remote()
         if args == ["publish-command"]:
             path = pick_command()
             if path:
                 publish(path)
             return
-        publish(workflow if args == ["push-workflow"] else personal)
+        publish({"push": personal, "push-workflow": workflow, "push-ai": ai_template}[args[0]])
         return
     elif args in (["pull"], ["update"]):
         check_remote()
@@ -306,7 +314,7 @@ def main(args):
             subprocess.run([repo / "install.sh", "--update"], cwd=repo, check=True)
             return
     elif args and args != ["apply"]:
-        sys.exit("Usage: chrinux prompt [workflow|mine|apply|pull|push|push-workflow] or chrinux project")
+        sys.exit("Usage: chrinux prompt [workflow|mine|ai|apply|apply-ai|pull|push|push-workflow|push-ai] or chrinux project")
     refresh(prompt_choices())
 
 

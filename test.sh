@@ -135,7 +135,7 @@ for answer, arguments in [(False, ()), (True, ("--overwrite",))]:
         env["run"].assert_called_once_with(ui["repo"] / "install.sh", *arguments)
 screen = Mock()
 screen.getmaxyx.return_value = (24, 80)
-with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return_value=False):
+with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", create=True), patch.object(curses, "has_colors", return_value=False):
     screen.encoding = "UTF-8"
     for size, title in [((21, 50), " CHRINUX SETUP"), ((27, 80), " " + ui["WORDMARK"][0])]:
         screen.getmaxyx.return_value = size
@@ -167,6 +167,10 @@ with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return
     assert menu(screen) == "workflow"
     screen.getch.side_effect = [ord("p"), ord("j"), 10]
     assert menu(screen) == "mine"
+    screen.getch.side_effect = [ord("p"), ord("j"), ord("j"), 10]
+    assert menu(screen) == "ai"
+    screen.getch.side_effect = [ord("j")] * 4 + [10]
+    assert menu(screen) == "ai-model"
     assert not set(ui["dashboard"]).intersection(ui["prompts"])
     assert "edit" not in ui["prompts"] and "agents" not in ui["tools"]
     with patch.dict(menu.__globals__, status_report=Mock(return_value="summary"), panel=Mock()) as env:
@@ -253,8 +257,74 @@ bash -c '. ~/.bashrc && complete -p openrepo'
 if command -v zsh >/dev/null; then
     zsh -fc '. ~/.zshrc && whence -w openrepo' | grep -F 'openrepo: function'
 fi
+# Model choices stay local. No real downloads, agent prompts or network calls.
+(
+    export XDG_CONFIG_HOME=$sandbox/ai-settings
+    mkdir -p "$XDG_CONFIG_HOME/ai"
+    config=$XDG_CONFIG_HOME/ai/config
+    printf '%s\n' '# keep this' 'AI_MODEL="first:1b" # my pick' > "$config"
+    echo 'local prompt' > "$XDG_CONFIG_HOME/ai/prompts"
+    cat > "$sandbox/ollama" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+    list)
+        echo "NAME ID SIZE MODIFIED"
+        echo "first:1b ab 1 GB now"
+        echo "second:latest cd 2 GB now"
+        if [[ -f $HOME/added ]]; then echo "added:2b ef 3 GB now"; fi
+        exit 0 ;;
+    launch) touch "$HOME/added" ;;
+    pull) echo "$2" >> "$HOME/pulls"; [[ $2 != broken ]] ;;
+    *) exit 1 ;;
+esac
+STUB
+    printf '#!/bin/sh\necho "$1" > "$HOME/editor-path"\n' > "$sandbox/nano"
+    chmod +x "$sandbox/nano" "$sandbox/ollama"
+    chrinux prompt ai <<< n
+    [[ $(<"$HOME/editor-path") == "$PWD/AI_PROMPT.md" ]]
+    ai --choose-model <<< 2 2>"$HOME/menu"
+    grep -Fq 'first:1b  [current]' "$HOME/menu"
+    grep -Fxq 'AI_MODEL="second:latest" # my pick' "$config"
+    grep -Fxq '# keep this' "$config"
+    ai --choose-model <<< $'o\n3' 2>/dev/null
+    grep -Fq 'added:2b' "$config"
+    cp "$config" "$HOME/before"
+    ai --choose-model <<< $'d\ninvalid;name\nq' 2>/dev/null
+    ai --choose-model <<< $'d\ncustom:2b\nn\nq' 2>/dev/null
+    [[ ! -e $HOME/pulls ]]
+    if ai --choose-model <<< $'d\nbroken\ny' 2>/dev/null; then exit 1; fi
+    cmp "$config" "$HOME/before"
+    ai --choose-model <<< $'d\ncustom:2b\ny' 2>/dev/null
+    grep -Fq 'custom:2b' "$config"
+    [[ $(grep -c '^AI_MODEL=' "$config") == 1 ]]
+    [[ $(<"$XDG_CONFIG_HOME/ai/prompts") == 'local prompt' ]]
+    chrinux prompt apply-ai <<< y
+    grep -Fxq 'local prompt' "$XDG_CONFIG_HOME"/ai/prompts.backup-*
+    (
+        source "$XDG_CONFIG_HOME/ai/prompts"
+        [[ -n $PROMPT_DEFAULT && -n $PROMPT_DEFAULT_VERBOSE && -n $PROMPT_CMD && -n $PROMPT_EXPLAIN ]]
+    )
+    # Markdown is text, even though the helper sources a shell file.
+    mkdir -p "$sandbox/quoted/bin"
+    cp commands/ai "$sandbox/quoted/bin/"
+    cp AI_PROMPT.md "$sandbox/quoted/"
+    echo '$(touch "$HOME/unexpected")' >> "$sandbox/quoted/AI_PROMPT.md"
+    "$sandbox/quoted/bin/ai" --apply-prompt
+    ( source "$XDG_CONFIG_HOME/ai/prompts" )
+    [[ ! -e $HOME/unexpected ]]
+    # Capture what the helper receives, including one-time overrides.
+    helper=$HOME/.local/share/linux-custom-commands/local-lil-helper
+    mkdir "$helper"
+    printf '#!/bin/sh\n. "$XDG_CONFIG_HOME/ai/config"\necho "$AI_MODEL $*"\n' > "$helper/ai"
+    chmod +x "$helper/ai"
+    [[ $(ai how are you </dev/null) == "custom:2b how are you" ]]
+    [[ $(ai -m first:1b question </dev/null) == "custom:2b -m first:1b question" ]]
+    rm "$helper/ai"
+    rmdir "$helper"
+)
 if [[ -n ${LIL_HELPER_URL:-} ]]; then
-    ai --help <<< 1 | grep 'Usage: ai'
+    ai --choose-model <<< 1
+    ai --help | grep 'Usage: ai'
     ai --help </dev/null | grep 'Usage: ai'
 fi
 echo 'Smoke checks passed'

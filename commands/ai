@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -7,10 +9,14 @@ import tempfile
 import time
 from pathlib import Path
 
-root = Path(__file__).resolve().parents[1]
+# The setup menu and installed command share one local helper and configuration.
+root = Path.home() / ".local/share/linux-custom-commands"
+suite = Path(__file__).resolve().parents[1]
+dependencies = suite / "dependencies.sh"
 helper = root / "local-lil-helper"
 config_dir = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "ai"
 config = config_dir / "config"
+prompts = config_dir / "prompts"
 revision = "f03df2d776d50c2b0bc7e3b7c890011d564dd3c8"
 # Approximate download GB, not runtime memory.
 models = [
@@ -21,66 +27,193 @@ models = [
 ]
 
 
-def choose():
+def suggestions():
     ram = int(Path("/proc/meminfo").read_text().split()[1]) * 1024 / 1e9
     choices = [(name, size) for name, size in models if size <= ram * 0.30]
     choices.sort(key=lambda item: abs(item[1] / ram - 0.15))
-    if not choices:
-        sys.exit("ai: no listed model fits the 30% download budget")
-    print(f"{ram:.1f} GB RAM. Approximate downloads (runtime memory varies):", file=sys.stderr)
-    for index, (name, size) in enumerate(choices[:5], 1):
-        print(f"{index}) {name}  {size:g} GB (~{size / ram:.0%})", file=sys.stderr)
-    print("Choose a model [1]: ", end="", file=sys.stderr, flush=True)
-    choice = input().strip() or "1"
-    if choice not in [str(i + 1) for i in range(len(choices[:5]))]:
-        sys.exit("ai: invalid selection")
-    return choices[int(choice) - 1][0]
+    return ram, choices[:5]
 
 
 def run(*args):
     subprocess.run(args, check=True, stdout=sys.stderr)
 
 
-def setup():
-    if not helper.exists():
+def ensure_helper():
+    if not (helper / "ai").is_file():
+        root.mkdir(parents=True, exist_ok=True)
+        run("bash", dependencies, "ai")
         with tempfile.TemporaryDirectory(dir=root) as temp:
             checkout = Path(temp) / "repo"
             url = os.getenv("LIL_HELPER_URL", "git@github.com:Starttech-Labs/local-lil-helper.git")
             run("git", "clone", url, checkout)
             run("git", "-C", checkout, "checkout", "--detach", revision)
             checkout.rename(helper)
-    model = choose()
+    if not prompts.exists():
+        apply_prompt()
+
+
+def apply_prompt():
+    """Quote each Markdown section as data because the helper sources a shell file."""
+    keys = {"Default": "PROMPT_DEFAULT", "Verbose": "PROMPT_DEFAULT_VERBOSE",
+            "Command": "PROMPT_CMD", "Explain": "PROMPT_EXPLAIN"}
+    parts = re.split(r"^## (.+)$", (suite / "AI_PROMPT.md").read_text(), flags=re.M)
+    sections = dict(zip(parts[1::2], parts[2::2]))
+    if (parts[0].strip() or len(parts) != 9 or sections.keys() != keys.keys()
+            or any(not value.strip() for value in sections.values())):
+        sys.exit("Keep four nonempty headings in AI_PROMPT.md: Default, Verbose, Command, Explain.")
+    body = "".join(f"{key}={shlex.quote(sections[name].strip())}\n" for name, key in keys.items())
+    config_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if prompts.is_symlink():
+        sys.exit("Review the linked ai prompts file before replacing it.")
+    if prompts.exists():
+        if prompts.read_text() == body:
+            return
+        with tempfile.NamedTemporaryFile(dir=config_dir, prefix="prompts.backup-", delete=False) as backup:
+            backup.write(prompts.read_bytes())
+        print(f"Previous ai prompts saved in {backup.name}.", file=sys.stderr)
+    with tempfile.NamedTemporaryFile(mode="w", dir=config_dir, delete=False) as temp:
+        temp.write(body)
+    os.replace(temp.name, prompts)
+    print("Installed ai prompts.", file=sys.stderr)
+
+
+def installed_models():
+    listing = subprocess.check_output(["ollama", "list"], text=True, stderr=subprocess.PIPE)
+    return [fields[0] for row in listing.splitlines()[1:]
+            if (fields := row.split()) and tag.fullmatch(fields[0])]
+
+
+def ensure_ollama():
     if not shutil.which("ollama"):
         print("Install Ollama from ollama.com/install.sh with system privileges? [y/N] ",
               file=sys.stderr, end="", flush=True)
         if input().lower() != "y":
             sys.exit("ai: Ollama required")
-        run("bash", root / "dependencies.sh", "ollama")
-    if subprocess.call(["ollama", "list"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
-        with (root / "ollama.log").open("a") as log:
-            subprocess.Popen(["ollama", "serve"], stdin=subprocess.DEVNULL, stdout=log,
-                             stderr=log, start_new_session=True)
-        for _ in range(20):
-            time.sleep(0.5)
-            if not subprocess.call(["ollama", "list"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
-                break
+        run("bash", dependencies, "ollama")
+    try:
+        return installed_models()
+    except subprocess.CalledProcessError:
+        if os.getenv("OLLAMA_HOST"):
+            sys.exit("ai: cannot list models on the configured Ollama host.")
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / "ollama.log").open("a") as log:
+        subprocess.Popen(["ollama", "serve"], stdin=subprocess.DEVNULL, stdout=log,
+                         stderr=log, start_new_session=True)
+    for _ in range(20):
+        time.sleep(0.5)
+        try:
+            return installed_models()
+        except subprocess.CalledProcessError:
+            continue
+    sys.exit(f"ai: could not start Ollama. See {root}/ollama.log")
+
+
+# The helper sources this file as shell code. Only accept literal model tags.
+tag = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*")
+setting = re.compile(r"""^[ \t]*(?:export[ \t]+)?AI_MODEL=(["']?)([A-Za-z0-9][A-Za-z0-9._:/-]*)\1[ \t]*(?:#.*)?$""", re.M)
+
+
+def current_model():
+    """Read the last literal AI_MODEL setting without executing the config."""
+    matches = setting.findall(config.read_text()) if config.exists() else []
+    return matches[-1][1] if matches else ""
+
+
+def save_model(model):
+    """Replace only the active tag, keeping comments and other helper settings."""
+    if not tag.fullmatch(model):
+        sys.exit("ai: invalid model name")
+    config_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    example = helper / "config.example/config"
+    target = config.resolve()
+    text = target.read_text() if target.exists() else (example.read_text() if example.exists() else "")
+    matches = list(setting.finditer(text))
+    if matches:
+        start, end = matches[-1].span(2)
+        text = text[:start] + model + text[end:]
+    else:
+        text += f"\nAI_MODEL={model}\n"
+    with tempfile.NamedTemporaryFile(mode="w", dir=target.parent, delete=False) as temp:
+        temp.write(text)
+    os.replace(temp.name, target)
+    print(f"ai now uses {model}.", file=sys.stderr)
+
+
+def ask(question):
+    print(question, file=sys.stderr, end="", flush=True)
+    return input().strip()
+
+
+def choose(current, installed):
+    """Keep installed models first. Downloads only change the default after success."""
+    ram, recommended = suggestions()
+    while True:
+        print(f"\nai model: {current or 'not set'}", file=sys.stderr)
+        print("Installed in Ollama" if installed else "No installed models", file=sys.stderr)
+        for i, name in enumerate(installed, 1):
+            mark = "  [current]" if name in (current, current + ":latest") else ""
+            print(f"  {i}) {name}{mark}", file=sys.stderr)
+        downloads = [(name, size) for name, size in recommended if name not in installed]
+        if downloads:
+            print(f"Suggested downloads for {ram:.1f} GB RAM (runtime memory varies)", file=sys.stderr)
+            for i, (name, size) in enumerate(downloads, len(installed) + 1):
+                print(f"  {i}) {name}  {size:g} GB (~{size / ram:.0%})", file=sys.stderr)
+        print("  o) Open Ollama    d) Download by name    q) Cancel", file=sys.stderr)
+        reply = ask("Choose a model (Enter cancels): ").lower()
+        if reply in ("", "q"):
+            return False
+        if reply == "o":
+            subprocess.call(["ollama", "launch"])
+            installed = installed_models()
+            continue
+        choices = installed + [name for name, _ in downloads]
+        if reply == "d":
+            model = ask("Ollama model tag: ")
+            if not tag.fullmatch(model):
+                print("Invalid model name.", file=sys.stderr)
+                continue
+        elif reply in map(str, range(1, len(choices) + 1)):
+            model = choices[int(reply) - 1]
         else:
-            sys.exit(f"ai: could not start Ollama. See {root}/ollama.log")
-    run("ollama", "pull", model)
-    config_dir.mkdir(parents=True, exist_ok=True)
-    examples = helper / "config.example"
-    if not (config_dir / "prompts").exists():
-        shutil.copy(examples / "prompts", config_dir)
-    if not config.exists():
-        shutil.copy(examples / "config", config)
-    with config.open("a") as output:
-        output.write(f"\nAI_MODEL={model}\n")
-    (root / "ai-ready").touch()
+            continue
+        if model not in installed:
+            if ask(f"Download {model} and use it for ai? [y/N] ").lower() not in ("y", "yes"):
+                continue
+            run("ollama", "pull", model)
+        save_model(model)
+        return True
 
 
-try:
-    if not (root / "ai-ready").exists() or not config.exists() or not helper.exists():
-        setup()
-    os.execv(helper / "ai", ["ai", *sys.argv[1:]])
-except (OSError, EOFError, subprocess.CalledProcessError) as error:
-    sys.exit(f"ai setup failed: {error}. Retry with ai.")
+def main(args):
+    if args in (["--init-prompt"], ["--apply-prompt"]):
+        if not prompts.exists() or args == ["--apply-prompt"]:
+            apply_prompt()
+        return
+    if args == ["--choose-model"] or (not args and sys.stdin.isatty()):
+        choose(current_model(), ensure_ollama())
+        return
+
+    ensure_helper()
+    current = current_model()
+    # Do not consume input from pipelines or interfere with one-off model overrides.
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    override = any(flag in args for flag in ("-m", "--model", "-h", "--help"))
+    if not override and not current and not interactive:
+        sys.exit("ai: run ai --choose-model in a terminal first.")
+    if not override and interactive:
+        installed = ensure_ollama()
+        available = current and (current in installed or current + ":latest" in installed)
+        if current and not available:
+            print(f"ai: {current} is not installed. Choose another model or download it.", file=sys.stderr)
+        if not available and not choose(current, installed):
+            return
+    os.execv(helper / "ai", ["ai", *args])
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (OSError, EOFError, subprocess.CalledProcessError) as error:
+        sys.exit(f"ai setup failed: {error}. Retry with ai.")

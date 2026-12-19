@@ -5,6 +5,13 @@ import sys
 import textwrap
 
 
+def setup_keyboard():
+    """Give arrow-key sequences a short window without delaying a standalone Esc."""
+    if "ESCDELAY" not in os.environ and hasattr(curses, "set_escdelay"):
+        curses.set_escdelay(40)
+    curses.curs_set(0)
+
+
 def status_rows(text, width):
     """Align the results and keep the status marker visible without terminal colors."""
     lines, sections = [], []
@@ -39,7 +46,7 @@ def status_rows(text, width):
 
 def panel(screen, title, text, *, confirm=False, status=False):
     """Show scrollable details. Every confirmation starts with No selected."""
-    curses.curs_set(0)
+    setup_keyboard()
     heading, focus = curses.A_BOLD, curses.A_REVERSE | curses.A_BOLD
     styles = dict.fromkeys(("OK", "Review", "Issue"), curses.A_BOLD)
     if curses.has_colors() and not os.getenv("NO_COLOR"):

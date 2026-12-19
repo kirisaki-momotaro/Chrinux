@@ -14,6 +14,7 @@ bin=$root/bin
 mkdir -p "$bin"
 bash dependencies.sh commands
 install -m644 dependencies.sh "$root/dependencies.sh"
+ln -sfnT "$PWD/AI_PROMPT.md" "$root/AI_PROMPT.md"
 if ! command -v code >/dev/null && [[ -t 0 && ${CHRINUX_MENU:-} != yes ]]; then
     if read -rp "Install the latest stable VS Code for openrepo? [y/N] " answer && [[ $answer == [Yy] ]]; then
         bash dependencies.sh vscode
@@ -44,6 +45,10 @@ for source_file in commands/* tldr; do
         tldr) bash install-python-tool.sh tldr ;;
         *) install -m755 "$source_file" "$bin/$name" ;;
     esac
+    # Never replace an existing local prompt on update.
+    if [[ $name == ai ]]; then
+        python3 -B commands/ai --init-prompt
+    fi
 done
 for launcher in chrinux chrinux-setup; do
     if [[ $overwrite == yes || -L $bin/$launcher ]] || ! command -v "$launcher" >/dev/null; then

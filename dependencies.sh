@@ -137,6 +137,7 @@ case "$1" in
     vscode) vscode ;;
     chrome) chrome ;;
     python-tools) python_tools ;;
+    ai) require git ssh curl jq ;;
     agents) require python3 git ssh ;;
     editor) require nano ;;
     codex|claude)

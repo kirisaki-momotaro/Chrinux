@@ -12,14 +12,15 @@ cd ~/chrinux-linux-setup-cli
 ./chrinux-setup
 ~~~
 
-Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a chestnut cocker spaniel. A plain title replaces the wordmark when space or character support is limited. The portrait shows a close-up of the spaniel’s nose and long ears against a red and white blanket. A smaller version fits short terminals. Use **Up/Down** or **j/k** to move, **Home/End** to jump, **Enter** to choose, **Esc** to go back and **q** to quit. The text beside the dog explains the highlighted option. Press **?** for the offline guide from any menu. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome.
+Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a chestnut cocker spaniel. A plain title replaces the wordmark when space or character support is limited. The portrait shows a close-up of the spaniel’s nose and long ears against a red and white blanket. A smaller version fits short terminals. Use **Up/Down** or **j/k** to move, **Home/End** to jump, **Enter** to choose, **Esc** to go back and **q** to quit. The text beside the dog explains the highlighted option. Press **?** for the offline guide from any menu. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome. Menus and dialogs wait 40 ms to distinguish Esc from arrow keys. Set `ESCDELAY` in milliseconds to override this on slow connections.
 
 | Home menu | What it does |
 | --- | --- |
 | Install or update tools | Use Space to toggle tools and prompts, then Enter to apply. **Commands + tldr + Nano** and **Chrinux workflow** start checked on new machines. |
-| Prompts (**p**) | Edit either prompt in Nano, pull updates, review a publication or adapt the current project. |
+| Prompts (**p**) | Edit any of the three prompt templates in Nano, pull updates, review a publication or adapt the current project. |
 | Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Preserves external command conflicts and your overwrite setting. |
 | Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
+| Choose ai model | List installed Ollama models, open Ollama or download a new model. Save the default for `ai` on this machine. |
 | Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
 | Help and documentation (**?**) | Read this guide offline. Scroll with the arrows or Page Up/Down, jump between sections with [ and ], and press Esc to return. |
 | Publish a command | Choose one changed executable in `commands/`, review its diff and confirm the push. |
@@ -114,7 +115,10 @@ Run **`chrinux` and press `p`** for **Prompts**. Use the arrow keys and Enter to
 | --- | --- | --- |
 | Edit Chrinux workflow | `chrinux prompt workflow` | Opens [WORKFLOW.md](WORKFLOW.md). Keep `{{CHRINUX_REPO}}` so installation fills in the local path. |
 | Edit My prompts | `chrinux prompt mine` | Opens [PROMPT.md](PROMPT.md) for your general preferences. |
-| Pull prompt updates | `chrinux prompt pull` | Fast-forwards the checkout and reapplies enabled prompts. Refresh installed commands separately. |
+| Edit ai prompt | `chrinux prompt ai` | Opens [AI_PROMPT.md](AI_PROMPT.md) in Nano. Confirm to install the four modes locally. |
+| Install ai prompt | `chrinux prompt apply-ai` | Apply the current template after pulling updates. Keeps a local backup of changed prompts. |
+| Publish ai prompt | `chrinux prompt push-ai` | Review and confirm a public push of AI_PROMPT.md only. |
+| Pull prompt updates | `chrinux prompt pull` | Updates the checkout and reapplies enabled Codex and Claude rules. Use Install ai prompt separately for Ollama. |
 | Publish Chrinux workflow | `chrinux prompt push-workflow` | Review and confirm a public push of WORKFLOW.md only. |
 | Publish My prompts | `chrinux prompt push` | Review and confirm a public push of PROMPT.md only. |
 | Adapt current project | `chrinux project` | Previews local guidance based on known build files in the current Git root, frontend and backend. On approval, updates marked instructions in AGENTS.md and imports them from CLAUDE.md. No project commit or push. |
@@ -156,6 +160,16 @@ For another agent with a global instructions setting, copy the marked block from
 
 Press Tab after `openrepo ` or a prefix in Bash or Zsh. Search includes immediate folders in home, Documents, Docs, docs and the configured XDG Documents directory, plus Git repositories up to four levels deep within each root. It skips hidden folders, common dependency and build trees, and the contents of discovered repositories. Existing paths win, then exact names, substrings and similar spellings. Ties prompt for a number. For deeper projects pass the path directly.
 
+### Choose the model and prompts for ai
+
+Command setup offers to choose the default model. To switch later, select **Choose ai model** from the Chrinux home screen, run `ai --choose-model` or type `ai` alone in a terminal.
+
+- Pick a number to use an installed model. The current model is marked. Enter or **q** cancels.
+- Use **o** to open the Ollama menu and refresh the list on return. Use **d** to download a specific model tag. Downloads ask for confirmation. A failed download leaves the existing default intact.
+- Normal questions keep using the saved model. If the model is missing, interactive questions offer the picker. Use `ai -m MODEL question` for a single request. Scripts should set a default first.
+- The model stays in `~/.config/ai/config`. **Prompts → Edit ai prompt** changes the checkout template, never the model selection. Keep the four headings for normal, verbose, command and explanation mode. Text is quoted before installation so shell syntax stays literal.
+- Fresh installs initialize `~/.config/ai/prompts` from AI_PROMPT.md. An existing file is preserved until you confirm replacement. Backups are named `prompts.backup-*` in the same folder. Both files respect `XDG_CONFIG_HOME`. **Publishing always takes a separate action** for each template. Never put personal data in a repo template.
+
 ### First use of ai
 
 If `type -a ai` shows a pre-existing tool, use the overwrite option to activate this version. Running `ai` clones the full [local-lil-helper](https://github.com/Starttech-Labs/local-lil-helper) repository at revision `f03df2d` into the suite directory. The default SSH URL requires an authorized GitHub key. For a separate work SSH identity, use your configured host alias on the first run, for example
@@ -164,9 +178,9 @@ If `type -a ai` shows a pre-existing tool, use the overwrite option to activate 
 LIL_HELPER_URL=git@your-ssh-alias:Starttech-Labs/local-lil-helper.git ai
 ~~~
 
-Choose a model by number or press Enter for the first suggestion. The menu ranks up to five downloads by closeness to 15% of system RAM, with a 30% ceiling. Approximate sizes come from the curated [Qwen 3.5](https://ollama.com/library/qwen3.5), [Qwen 3](https://ollama.com/library/qwen3) and [Gemma 4](https://ollama.com/library/gemma4) lists. Actual runtime memory depends on context size and hardware.
+The menu ranks up to five downloads by closeness to 15% of system RAM, with a 30% ceiling. Approximate sizes come from the curated [Qwen 3.5](https://ollama.com/library/qwen3.5), [Qwen 3](https://ollama.com/library/qwen3) and [Gemma 4](https://ollama.com/library/gemma4) lists. Actual runtime memory depends on context size and hardware.
 
-Base setup checks curl and jq. First use offers to install Ollama via its official installer, starts a local server if needed, and pulls the selected model. Retry with `ai` after a setup failure. If the server stops later, run `ollama serve`. The chosen model is appended to `~/.config/ai/config` and existing prompts are preserved. Both files respect `XDG_CONFIG_HOME`. Edit the last `AI_MODEL` setting to change defaults after downloading another model with `ollama pull`.
+Base setup checks curl and jq. The model picker offers to install Ollama and can start the local server. It uses the Ollama CLI’s configured server, so keep it aligned with the helper’s Ollama URL if you customize the connection.
 
 ~~~bash
 ai -v explain Linux permissions
@@ -198,6 +212,6 @@ Document it in the table, then commit and push the executable and README. The in
 
 ## Checks and removal
 
-`bash test.sh` uses a temporary home, checks repeated installs, collisions, global instruction preservation, shell hooks and command behavior. Set `LIL_HELPER_URL` to a trusted local clone of the upstream repository to include the first-run test with a simulated Ollama pull.
+`bash test.sh` uses a temporary home, checks repeated installs, collisions, global instruction preservation, shell hooks and command behavior. Set `LIL_HELPER_URL` to a trusted local clone of the upstream repository to include the first-run test with a simulated Ollama model list.
 
 To uninstall, remove the source line mentioning `linux-custom-commands/shell.sh` from your Bash and Zsh startup files. Remove the marked `linux-custom-commands` block from each global agent file. After saving any local edits to the helper checkout, remove `~/.local/share/linux-custom-commands` and restart the shell. Remove the `~/.local/bin/ast-grep` link if it targets the suite. RTK, Ponytail, Codebase Memory MCP, Ollama models, AI settings and the source checkout are managed separately.

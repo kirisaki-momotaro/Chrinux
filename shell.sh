@@ -43,7 +43,7 @@ if [ "$(command -v openrepo)" = "$_lcc_bin/openrepo" ]; then
     fi
 fi
 
-if [ "$(command -v ai)" = "$_lcc_bin/ai" ]; then
+if [ "$(command -v ai)" -ef "$_lcc_bin/ai" ]; then
     command -v aic >/dev/null || alias aic='ai -c'
     command -v aie >/dev/null || alias aie='ai -e'
     if ! command -v airn >/dev/null; then
