@@ -445,6 +445,8 @@ def main():
         os.environ["PATH"] = local_bin + ":" + original_path
         result = run_selection(selected, local_bin, original_path)
         os.environ["PATH"] = original_path
+        if selected == "ai-model" and result == 0:
+            continue
         if input("\nEnter: back to menu    q: quit  ").strip().lower() == "q":
             return result
 

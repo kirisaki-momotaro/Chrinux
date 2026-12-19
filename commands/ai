@@ -144,40 +144,62 @@ def ask(question):
     return input().strip()
 
 
+def text_choice(current, installed, downloads, ram):
+    """Retain numbered choices for piped input and basic terminals."""
+    print(f"\nai model: {current or 'not set'}", file=sys.stderr)
+    print("Installed in Ollama" if installed else "No installed models", file=sys.stderr)
+    for i, name in enumerate(installed, 1):
+        mark = "  [current]" if name in (current, current + ":latest") else ""
+        print(f"  {i}) {name}{mark}", file=sys.stderr)
+    if downloads:
+        print(f"Suggested downloads for {ram:.1f} GB RAM (runtime memory varies)", file=sys.stderr)
+        for i, (name, size) in enumerate(downloads, len(installed) + 1):
+            print(f"  {i}) {name}  {size:g} GB (~{size / ram:.0%})", file=sys.stderr)
+    print("  o) Open Ollama    d) Download by name    q) Cancel", file=sys.stderr)
+    reply = ask("Choose a model (Enter cancels): ").lower()
+    if reply in ("", "q"):
+        return "cancel", None
+    if reply == "o":
+        return "open", None
+    if reply == "d":
+        return "model", ask("Ollama model tag: ")
+    choices = installed + [name for name, _ in downloads]
+    if reply in map(str, range(1, len(choices) + 1)):
+        return "model", choices[int(reply) - 1]
+    return "model", ""
+
+
 def choose(current, installed):
     """Keep installed models first. Downloads only change the default after success."""
+    graphical = sys.stdin.isatty() and sys.stdout.isatty() and os.getenv("TERM") not in (None, "dumb")
+    if graphical:
+        import curses
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(suite))
+        from terminal_ui import confirm, model_picker
+
     ram, recommended = suggestions()
     while True:
-        print(f"\nai model: {current or 'not set'}", file=sys.stderr)
-        print("Installed in Ollama" if installed else "No installed models", file=sys.stderr)
-        for i, name in enumerate(installed, 1):
-            mark = "  [current]" if name in (current, current + ":latest") else ""
-            print(f"  {i}) {name}{mark}", file=sys.stderr)
         downloads = [(name, size) for name, size in recommended if name not in installed]
-        if downloads:
-            print(f"Suggested downloads for {ram:.1f} GB RAM (runtime memory varies)", file=sys.stderr)
-            for i, (name, size) in enumerate(downloads, len(installed) + 1):
-                print(f"  {i}) {name}  {size:g} GB (~{size / ram:.0%})", file=sys.stderr)
-        print("  o) Open Ollama    d) Download by name    q) Cancel", file=sys.stderr)
-        reply = ask("Choose a model (Enter cancels): ").lower()
-        if reply in ("", "q"):
+        if graphical:
+            action, model = curses.wrapper(model_picker, current, installed, downloads, ram)
+        else:
+            action, model = text_choice(current, installed, downloads, ram)
+        if action == "cancel":
             return False
-        if reply == "o":
+        if action == "open":
             subprocess.call(["ollama", "launch"])
             installed = installed_models()
             continue
-        choices = installed + [name for name, _ in downloads]
-        if reply == "d":
-            model = ask("Ollama model tag: ")
-            if not tag.fullmatch(model):
-                print("Invalid model name.", file=sys.stderr)
-                continue
-        elif reply in map(str, range(1, len(choices) + 1)):
-            model = choices[int(reply) - 1]
-        else:
+        if not tag.fullmatch(model):
+            print("Invalid model name.", file=sys.stderr)
             continue
         if model not in installed:
-            if ask(f"Download {model} and use it for ai? [y/N] ").lower() not in ("y", "yes"):
+            question = f"Download {model} and use it for ai?"
+            if graphical:
+                if not confirm("Download model?", question + " This uses network data and disk space."):
+                    continue
+            elif ask(question + " [y/N] ").lower() not in ("y", "yes"):
                 continue
             run("ollama", "pull", model)
         save_model(model)

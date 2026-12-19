@@ -144,3 +144,116 @@ def confirm(title, details):
         return curses.wrapper(panel, title, details, confirm=True)
     print(details)
     return input(f"{title} [y/N] ").strip().lower() == "y"
+
+
+def model_picker(screen, current, installed, downloads, ram):
+    """Choose a model without writing settings. Headings scroll but never take focus."""
+    setup_keyboard()
+    gold = mint = lilac = curses.A_BOLD
+    focus = curses.A_REVERSE | curses.A_BOLD
+    if curses.has_colors() and not os.getenv("NO_COLOR"):
+        curses.use_default_colors()
+        shades = (222, 121, 183) if curses.COLORS >= 256 else (curses.COLOR_YELLOW, curses.COLOR_GREEN, curses.COLOR_CYAN)
+        for number, shade in enumerate(shades, 1):
+            curses.init_pair(number, shade, -1)
+        curses.init_pair(4, 235 if curses.COLORS >= 256 else curses.COLOR_BLACK, shades[0])
+        gold, mint, lilac, focus = (curses.color_pair(i) | curses.A_BOLD for i in range(1, 5))
+
+    rows, choices = [], []
+    divider = "─" if "UTF" in str(screen.encoding).upper() else "-"
+
+    def option(label, note, hint):
+        choices.append(len(rows))
+        rows.append((label, note, hint))
+
+    cursor = 0
+    if installed:
+        rows.append(("INSTALLED", "", ""))
+        for name in installed:
+            active = name in (current, current + ":latest")
+            if active:
+                cursor = len(choices)
+            option(name, "Current" if active else "Ready", "Use this model for ai. No download needed.")
+    if downloads:
+        rows.append(("SUGGESTED DOWNLOADS", "", ""))
+        for name, size in downloads:
+            option(name, f"{size:g} GB  ~{size / ram:.0%}", "Download size vs. RAM. Actual memory use varies.")
+    rows.append(("MORE OPTIONS", "", ""))
+    option("Open Ollama", "o", "Browse Ollama and refresh the list on return.")
+    option("Download by name", "d", "Enter a model tag and review the download.")
+
+    offset = 0
+    typed = None
+    while True:
+        height, columns = screen.getmaxyx()
+        screen.erase()
+        if height < 12 or columns < 40:
+            screen.addnstr(0, 0, "Resize to 40 x 12 or press Esc.", max(0, columns - 1))
+            if screen.getch() in (27, ord("q")):
+                return "cancel", None
+            continue
+        width = min(72, columns - 4)
+        left = (columns - width) // 2
+        gaps = len(rows) - len(choices) - 1
+        spacing = gaps if height >= len(rows) + gaps + 7 else 0
+        visible = min(len(rows), height - 7)
+        top = (height - visible - spacing - 7) // 2
+
+        def line(y, text, style=0):
+            screen.addnstr(top + y, left, text, width, style)
+
+        line(0, "CHRINUX  /  AI MODEL", gold)
+        memory = f"{ram:.1f} GB RAM"
+        screen.addstr(top, left + width - len(memory), memory, lilac)
+        line(1, "Current: " + (current or "Not set"), mint)
+        selected = choices[cursor]
+        offset = max(0, min(offset, selected - 1, len(rows) - visible))
+        offset = max(offset, selected - visible + 1)
+        gap = 0
+        for index in range(offset, offset + visible):
+            label, note, hint = rows[index]
+            if spacing and index and not note:
+                gap += 1
+            y = 3 + index - offset + gap
+            if not note:
+                line(y, (" " + label + " ").ljust(width, divider), lilac)
+                continue
+            room = width - len(note) - 6
+            if len(label) > room:
+                label = label[:room - 3] + "..."
+            prefix = " > " if index == selected else "   "
+            line(y, prefix + label.ljust(width - len(note) - 4) + note + " ",
+                 focus if index == selected else mint if note == "Current" else 0)
+        footer = visible + spacing + 4
+        if typed is not None:
+            line(footer, "Model tag: " + typed[-(width - 13):] + "_", gold)
+            line(footer + 1, "Enter review   Esc cancel", lilac)
+        else:
+            label, _, hint = rows[selected]
+            line(footer, hint if len(label) < width - 18 else label, mint)
+            line(footer + 1, "Up/Down move   Enter select   Esc back" if width >= 40 else "Up/Down   Enter select   Esc back", lilac)
+        key = screen.getch()
+        enter = key in (10, 13, curses.KEY_ENTER)
+        if typed is not None:
+            if key == 27:
+                typed = None
+            elif key in (8, 127, curses.KEY_BACKSPACE):
+                typed = typed[:-1]
+            elif enter and typed and typed[0].isalnum():
+                return "model", typed
+            elif 32 <= key <= 126 and (chr(key).isalnum() or chr(key) in "._:/-"):
+                typed += chr(key)
+            continue
+        if key in (27, ord("q")):
+            return "cancel", None
+        if key == ord("o") or (enter and cursor == len(choices) - 2):
+            return "open", None
+        if key == ord("d") or (enter and cursor == len(choices) - 1):
+            cursor = len(choices) - 1
+            typed = ""
+        elif enter:
+            return "model", label
+        elif key in (curses.KEY_UP, ord("k"), curses.KEY_DOWN, ord("j")):
+            cursor = (cursor + (-1 if key in (curses.KEY_UP, ord("k")) else 1)) % len(choices)
+        elif key in (curses.KEY_HOME, curses.KEY_END):
+            cursor = 0 if key == curses.KEY_HOME else len(choices) - 1

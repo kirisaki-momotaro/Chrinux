@@ -178,8 +178,8 @@ Press Tab after `openrepo ` or a prefix in Bash or Zsh. Search includes immediat
 
 Command setup offers to choose the default model. To switch later, select **Choose ai model** from the Chrinux home screen, run `ai --choose-model` or type `ai` alone in a terminal.
 
-- Pick a number to use an installed model. The current model is marked. Enter or **q** cancels.
-- Use **o** to open the Ollama menu and refresh the list on return. Use **d** to download a specific model tag. Downloads ask for confirmation. A failed download leaves the existing default intact.
+- The picker highlights your current model. Use **Up/Down** or **j/k** to move, **Enter** to select, or **Esc** or **q** to leave without changing it. **Home/End** jump to the first or last item. Numbered input remains available for scripts and basic terminals.
+- Use **o** to open the Ollama menu and refresh the list on return. Use **d** to type a model tag. Enter reviews the download and Esc returns to the list. Downloads ask for confirmation. A failed download leaves the existing default intact.
 - Normal questions keep using the saved model. If the model is missing, interactive questions offer the picker. Use `ai -m MODEL question` for a single request. Scripts should set a default first.
 - The model stays in `~/.config/ai/config`. **Prompts → Edit ai prompt** changes the checkout template, never the model selection. Keep the four headings for normal, verbose, command and explanation mode. Text is quoted before installation so shell syntax stays literal.
 - Fresh installs initialize `~/.config/ai/prompts` from AI_PROMPT.md. An existing file is preserved until you confirm replacement. Backups are named `prompts.backup-*` in the same folder. Both files respect `XDG_CONFIG_HOME`. **Publishing always takes a separate action** for each template. Never put personal data in a repo template.

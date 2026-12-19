@@ -195,7 +195,21 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
         assert not menu(screen)
         assert env["panel"].call_count == 2
         env["panel"].assert_called_with(screen, "Installation status", "summary", status=True)
-    from terminal_ui import panel, status_rows
+    from terminal_ui import model_picker, panel, status_rows
+    for size in ((12, 40), (24, 80)):
+        screen.getmaxyx.return_value = size
+        def pick(keys):
+            screen.getch.side_effect = keys
+            return model_picker(screen, "two", ["one", "two:latest"], [("three", 2)], 10)
+        assert pick([10]) == ("model", "two:latest")
+        assert pick([curses.KEY_UP, 10]) == ("model", "one")
+        assert pick([curses.KEY_DOWN, 10]) == ("model", "three")
+        assert pick([curses.KEY_END, 10, 27, 27]) == ("cancel", None)
+        assert pick([ord("o")]) == ("open", None)
+        assert pick([ord("d"), *map(ord, "new:1b"), 10]) == ("model", "new:1b")
+        screen.getch.side_effect = [27]
+        assert model_picker(screen, "", [], [], 1) == ("cancel", None)
+    screen.getmaxyx.return_value = (24, 80)
     report = "# Tools\nCode: 1.0   Up to date\nBrowser: 2.0   Update available to 3.0\n  Server: unreachable\n# Settings\nPrompt: Missing\nRTK: Version unknown"
     for width in (42, 72):
         lines, sections, counts = status_rows(report, width)
