@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$HOME/.local/share/linux-custom-commands
+export PATH="$HOME/.local/bin:$PATH"
+
+packages() {
+    local elevate=()
+    if (( EUID != 0 )); then
+        elevate=(sudo)
+    fi
+    if command -v apt-get >/dev/null; then
+        "${elevate[@]}" apt-get update
+        "${elevate[@]}" apt-get install -y -- "$@"
+    elif command -v dnf >/dev/null; then
+        "${elevate[@]}" dnf install -y "$@"
+    elif command -v pacman >/dev/null; then
+        "${elevate[@]}" pacman -S --needed --noconfirm "$@"
+    else
+        echo "Install the following packages and retry: $*" >&2
+        exit 1
+    fi
+}
+
+require() {
+    local cmd package missing=()
+    for cmd in "$@"; do
+        command -v "$cmd" >/dev/null && continue
+        package=$cmd
+        case "$cmd" in
+            python3) if command -v pacman >/dev/null; then package=python; fi ;;
+            ssh) package=openssh-client
+                if command -v dnf >/dev/null; then package=openssh-clients; fi
+                if command -v pacman >/dev/null; then package=openssh; fi ;;
+            gdbus) package=glib2
+                if command -v apt-get >/dev/null; then package=libglib2.0-bin; fi ;;
+            xdg-user-dir) package=xdg-user-dirs ;;
+            awk) package=gawk ;;
+            xargs) package=findutils ;;
+            sha256sum|tee) package=coreutils ;;
+        esac
+        missing+=("$package")
+    done
+    if (( ${#missing[@]} )); then
+        packages "${missing[@]}"
+        for cmd in "$@"; do
+            command -v "$cmd" >/dev/null || { echo "Still missing $cmd" >&2; exit 1; }
+        done
+    fi
+}
+
+python_tools() {
+    require python3
+    if ! command -v uv >/dev/null && ! python3 -c 'import venv, ensurepip' 2>/dev/null; then
+        if command -v apt-get >/dev/null; then
+            packages python3-venv
+        else
+            packages python3-pip
+        fi
+        python3 -c 'import venv, ensurepip'
+    fi
+}
+
+vendor_install() (
+    temp=$(mktemp -d)
+    trap 'rm -rf "$temp"' EXIT
+    curl -fsSL "$1" -o "$temp/install.sh"
+    "$2" "$temp/install.sh" "${@:3}"
+)
+
+vscode() (
+    require curl tar gzip
+    if [[ $(command -v code || :) == /snap/bin/code ]]; then
+        sudo snap refresh code
+        exit
+    fi
+    case "$(uname -m)" in
+        x86_64) arch=x64 ;;
+        aarch64) arch=arm64 ;;
+        armv7l) arch=armhf ;;
+        *) echo "Install VS Code for $(uname -m) and retry." >&2; exit 1 ;;
+    esac
+    if command -v apt-get >/dev/null || command -v dnf >/dev/null; then
+        format=deb
+        if ! command -v apt-get >/dev/null; then format=rpm; fi
+        temp=$(mktemp -d)
+        trap 'rm -rf "$temp"' EXIT
+        curl -fsSL "https://update.code.visualstudio.com/latest/linux-$format-$arch/stable" -o "$temp/code.$format"
+        packages "$temp/code.$format"
+    else
+        mkdir -p "$root" "$HOME/.local/bin"
+        temp=$(mktemp -d "$root/vscode.XXXXXX")
+        trap 'rm -rf "$temp"' EXIT
+        curl -fsSL "https://update.code.visualstudio.com/latest/linux-$arch/stable" |
+            tar -xz --strip-components=1 -C "$temp"
+        test -x "$temp/bin/code"
+        version=$(basename "$temp")
+        mv -T "$temp" "$root/$version-release"
+        ln -sfnT "$root/$version-release/bin/code" "$HOME/.local/bin/code"
+    fi
+    code --version
+)
+
+case "$1" in
+    menu)
+        require python3
+        python3 -c 'import curses' ;;
+    commands)
+        require python3 curl lsof git ssh jq nano xdg-user-dir gdbus tar gzip
+        if ! command -v nautilus dolphin nemo thunar >/dev/null; then
+            require nautilus
+        fi
+        ;;
+    vscode) vscode ;;
+    python-tools) python_tools ;;
+    agents) require python3 git ssh ;;
+    codex|claude)
+        require git ssh curl tar gzip zstd jq sha256sum
+        if [[ $1 == codex ]]; then
+            vendor_install https://chatgpt.com/codex/install.sh sh
+        else
+            vendor_install https://claude.ai/install.sh bash latest
+        fi
+        "$1" --version ;;
+    rtk)
+        require curl tar gzip sha256sum jq
+        vendor_install https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh sh
+        rtk init -g ;;
+    memory)
+        require curl tar gzip sha256sum jq
+        vendor_install https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh bash ;;
+    ollama)
+        require curl tar gzip zstd awk grep sed tee xargs
+        vendor_install https://ollama.com/install.sh sh
+        ollama --version ;;
+    *) echo "Unknown dependency group: $1" >&2; exit 2 ;;
+esac

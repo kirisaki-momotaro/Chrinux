@@ -10,32 +10,22 @@ esac
 root=$HOME/.local/share/linux-custom-commands
 bin=$root/bin
 mkdir -p "$bin"
-missing=()
-for dep in python3 curl lsof; do
-    command -v "$dep" >/dev/null || missing+=("$dep")
-done
-if ! command -v uv >/dev/null && command -v apt-get >/dev/null &&
-   ! python3 -c 'import venv, ensurepip' 2>/dev/null; then
-    missing+=(python3-venv)
-fi
-if (( ${#missing[@]} )); then
-    if command -v apt-get >/dev/null; then
-        sudo apt-get install "${missing[@]}"
-    elif command -v dnf >/dev/null; then
-        sudo dnf install "${missing[@]}"
-    elif command -v pacman >/dev/null; then
-        sudo pacman -S --needed "${missing[@]}"
-    else
-        echo "Install these dependencies and retry: ${missing[*]}" >&2
-        exit 1
+bash dependencies.sh commands
+install -m644 dependencies.sh "$root/dependencies.sh"
+if ! command -v code >/dev/null && [[ -t 0 && ${CHRINUX_MENU:-} != yes ]]; then
+    if read -rp "Install the latest stable VS Code for openrepo? [y/N] " answer && [[ $answer == [Yy] ]]; then
+        bash dependencies.sh vscode
     fi
+fi
+if ! command -v code >/dev/null && [[ ${CHRINUX_MENU:-} != yes ]]; then
+    echo "Select VS Code in chrinux-setup before using openrepo."
 fi
 
 for source_file in commands/* tldr; do
     name=${source_file##*/}
     if [[ $source_file != tldr ]]; then
         [[ -f $source_file && -x $source_file ]] || continue
-        [[ $name =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ && $name != tldr ]] || {
+        [[ $name =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ && $name != tldr && $name != chrinux-setup && $name != chrinux ]] || {
             echo "Invalid or reserved command name: $name" >&2
             exit 1
         }
@@ -46,17 +36,14 @@ for source_file in commands/* tldr; do
     fi
     echo "Installing $name"
     case $name in
-        tldr)
-            if command -v uv >/dev/null; then
-                uv venv --allow-existing "$root/tldr"
-                uv pip install --python "$root/tldr/bin/python" --upgrade tldr
-            else
-                python3 -m venv "$root/tldr"
-                "$root/tldr/bin/python" -m pip install --upgrade tldr
-            fi
-            ln -sfnT "$root/tldr/bin/tldr" "$bin/tldr" ;;
+        tldr) bash install-python-tool.sh tldr ;;
         *) install -m755 "$source_file" "$bin/$name" ;;
     esac
+done
+for launcher in chrinux chrinux-setup; do
+    if [[ $overwrite == yes || -L $bin/$launcher ]] || ! command -v "$launcher" >/dev/null; then
+        ln -sfnT "$PWD/chrinux-setup" "$bin/$launcher"
+    fi
 done
 install -m644 shell.sh "$root/shell.sh"
 echo "$overwrite" > "$root/overwrite"

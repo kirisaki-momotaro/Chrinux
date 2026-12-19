@@ -7,6 +7,22 @@ export HOME=$sandbox ZDOTDIR=$sandbox XDG_CONFIG_HOME=$sandbox/.config
 export PATH="$sandbox:/usr/bin:/bin"
 printf '#!/bin/sh\nexit 1\n' > "$sandbox/sudo"
 chmod +x "$sandbox/sudo"
+mkdir "$sandbox/packages"
+for dependency in python3 curl lsof git ssh jq xdg-user-dir gdbus tar gzip nautilus; do
+    ln -s /bin/true "$sandbox/packages/$dependency"
+done
+cat > "$sandbox/packages/apt-get" <<'EOF'
+#!/bin/bash
+if [[ $1 == install ]]; then
+    [[ ${*: -1} == nano ]] || exit 1
+    /bin/ln -s /bin/true "$HOME/packages/nano"
+fi
+EOF
+printf '#!/bin/sh\nexec "$@"\n' > "$sandbox/packages/sudo"
+chmod +x "$sandbox/packages/"{sudo,apt-get}
+PATH="$sandbox/packages" /bin/bash dependencies.sh commands
+[[ -x $sandbox/packages/nano ]]
+PATH="$sandbox/packages" /bin/bash dependencies.sh commands
 mkdir -p "$HOME/Documents/team/demo-project/.git" "$HOME/sample/a b"
 touch "$HOME/sample/.hidden"
 for stub in code nautilus ollama tldr myip; do
@@ -26,6 +42,24 @@ done
 ./install.sh
 ./install.sh
 bin=$HOME/.local/share/linux-custom-commands/bin
+[[ $(readlink -f "$bin/chrinux-setup") == "$PWD/chrinux-setup" ]]
+[[ $(readlink -f "$bin/chrinux") == "$PWD/chrinux-setup" ]]
+python3 - <<'PY'
+import curses
+import runpy
+from unittest.mock import Mock, patch
+
+menu = runpy.run_path("setup.py")["menu"]
+screen = Mock()
+screen.getmaxyx.return_value = (24, 80)
+with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return_value=False):
+    screen.getch.side_effect = [curses.KEY_DOWN, ord(" "), 10]
+    assert menu(screen) == {"commands", "overwrite"}
+    screen.getch.side_effect = [ord("k"), ord(" "), 10]
+    assert menu(screen) == {"ast-grep"}
+    screen.getch.side_effect = [ord(" "), ord("q")]
+    assert not menu(screen)
+PY
 [[ ! -e $bin/myip && ! -e $bin/tldr ]]
 [[ $(wc -l < "$HOME/.bashrc") == 2 ]]
 export PATH="$bin:$PATH"

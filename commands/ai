@@ -50,23 +50,12 @@ def setup():
             run("git", "-C", checkout, "checkout", "--detach", revision)
             checkout.rename(helper)
     model = choose()
-    missing = [dep for dep in ("curl", "jq") if not shutil.which(dep)]
-    if missing:
-        for manager, action in [("apt-get", "install"), ("dnf", "install"), ("pacman", "-S")]:
-            if shutil.which(manager):
-                run("sudo", manager, action, *missing)
-                break
-        else:
-            sys.exit("Install " + " ".join(missing) + " and retry ai")
     if not shutil.which("ollama"):
         print("Install Ollama from ollama.com/install.sh with system privileges? [y/N] ",
               file=sys.stderr, end="", flush=True)
         if input().lower() != "y":
             sys.exit("ai: Ollama required")
-        with tempfile.TemporaryDirectory() as temp:
-            script = Path(temp) / "install.sh"
-            run("curl", "-fsSL", "https://ollama.com/install.sh", "-o", script)
-            run("sh", script)
+        run("bash", root / "dependencies.sh", "ollama")
     if subprocess.call(["ollama", "list"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
         with (root / "ollama.log").open("a") as log:
             subprocess.Popen(["ollama", "serve"], stdin=subprocess.DEVNULL, stdout=log,

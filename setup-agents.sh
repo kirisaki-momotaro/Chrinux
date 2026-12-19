@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+bash dependencies.sh agents
 repo=$(pwd -P)
 codex=${CODEX_HOME:-$HOME/.codex}
 claude=${CLAUDE_CONFIG_DIR:-$HOME/.claude}

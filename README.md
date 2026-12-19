@@ -1,4 +1,4 @@
-# Linux custom commands
+# Chrinux Setup
 
 A portable Bash and Zsh toolkit for opening projects, managing ports and files, and asking a local AI. Add commands from anywhere with Codex or Claude Code.
 
@@ -7,25 +7,45 @@ A portable Bash and Zsh toolkit for opening projects, managing ports and files, 
 Run as your regular user with Git and Bash installed. Use a permanent checkout so agents can find it later.
 
 ~~~bash
-git clone git@github.com:kirisaki-momotaro/linux-custom-commands.git ~/linux-custom-commands
-cd ~/linux-custom-commands
-./install.sh
-./setup-agents.sh
+git clone git@github.com:kirisaki-momotaro/chrinux-linux-setup-cli.git ~/chrinux-linux-setup-cli
+cd ~/chrinux-linux-setup-cli
+./chrinux-setup
 ~~~
 
-Open a new terminal. Try `lsfolders ~`, `files .` or `tldr tar`. Start fresh agent sessions to load the global instructions. The last setup step is optional for machines where you only want the commands.
+Use **Up/Down** or **j/k** to move, **Space** to toggle, and **Enter** to run the selected steps. **q** or **Esc** cancels before installation. Use a terminal at least 50 columns wide and 21 lines high. The cat and penguin show your selection count. Set `NO_COLOR=1` for monochrome.
+
+On a new machine, **Commands + tldr + Nano** starts selected. Also select **Global agent instructions** to enable the workflow in both Codex and Claude Code. The optional tools start unchecked. A detected tool shows **Update**. Selecting it runs the latest installer. Tools managed by a different package manager may have a separate copy on PATH.
+
+| Optional selection | Setup |
+| --- | --- |
+| [Visual Studio Code](https://code.visualstudio.com/docs/setup/linux) | Asks before installing the latest stable build or updating it. Uses an existing Snap, a Microsoft deb or rpm, or a per-user Linux archive. |
+| [Ollama](https://docs.ollama.com/linux) | Installs or updates the runtime with the official Linux installer. The bundled `ai` also offers installation on first use and asks which model to download. |
+| [Codex CLI](https://developers.openai.com/codex/cli/) | Asks before installing or updating with the official standalone installer. |
+| [Claude Code](https://code.claude.com/docs/en/setup) | Asks before running the native installer with the latest release target. |
+| [RTK](https://github.com/rtk-ai/rtk) | Runs the upstream Linux installer and opens `rtk init -g` to choose agents and integrations. |
+| [Ponytail](https://github.com/dietrichgebert/ponytail) | Adds or refreshes the marketplace and plugin for each available Codex and Claude Code CLI. Review the hooks in Codex with `/hooks` and start a fresh session. |
+| [Codebase Memory MCP](https://github.com/DeusData/codebase-memory-mcp) | Runs the upstream installer with its default agent configuration and hooks. Updating can stop a running indexing daemon. |
+| [ast-grep](https://github.com/ast-grep/ast-grep) | Installs or upgrades `ast-grep-cli` in a dedicated Python environment and links `ast-grep` into `~/.local/bin`. |
+
+RTK and Codebase Memory MCP use the latest installation scripts downloaded from their GitHub repositories with curl. Optional binaries use `~/.local/bin`. If needed, add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file. A failed selection is reported at the end so you can retry it individually.
+
+Open a new terminal. Try `lsfolders ~`, `files .` or `tldr tar`. Run **`chrinux`** or `chrinux-setup` from any directory to reopen the menu after installing the commands. Keep the checkout in place. Start fresh agent sessions to load the global instructions.
+
+### Direct installation without the menu
+
+Run `./install.sh` for the commands, then optionally `./setup-agents.sh` for agent instructions. Neither step selects external agent tools.
 
 The installer copies executable files from `commands/` into `~/.local/share/linux-custom-commands/bin` and adds a single source line to Bash and Zsh startup files. It skips existing executables on PATH and previously installed copies. Existing interactive aliases and functions keep precedence. Check a name with `type -a myip`.
 
-- Bash, Python 3, curl and lsof cover the base commands. The installer uses sudo with apt-get, dnf or pacman for missing packages. On other distributions install those packages manually.
+- Start with Bash and Git. The launcher checks for Python 3 before opening the menu. The installer uses sudo with apt-get, dnf or pacman for missing packages. On other distributions it lists packages to install manually. Base setup includes Nano, curl, lsof, Git, SSH, jq, XDG user directories, GDBus, tar and gzip. It installs Nautilus if none of the supported desktop file managers are present.
 - A missing `tldr` gets its own Python environment using uv or Python venv and pip. On Debian or Ubuntu the venv package is `python3-venv`. Internet access is needed for downloads.
-- Install a desktop file manager for `files` and make VS Code's `code` executable available on PATH for `openrepo`.
+- Use `files` in a graphical desktop session. Select VS Code for `openrepo` if `code` is missing. Direct interactive installs also prompt when VS Code is missing. The global instructions option works independently of agent installations. Sign in to your selected agent after installation.
 - Only the first use of the bundled `ai` needs access to the private helper repo. See below.
 
 ### Update another machine
 
 ~~~bash
-cd ~/linux-custom-commands
+cd ~/chrinux-linux-setup-cli
 git pull --ff-only
 ./install.sh
 ~~~
@@ -80,7 +100,7 @@ LIL_HELPER_URL=git@github-work:Starttech-Labs/local-lil-helper.git ai
 
 Choose a model by number or press Enter for the first suggestion. The menu ranks up to five downloads by closeness to 15% of system RAM, with a 30% ceiling. Approximate sizes come from the curated [Qwen 3.5](https://ollama.com/library/qwen3.5), [Qwen 3](https://ollama.com/library/qwen3) and [Gemma 4](https://ollama.com/library/gemma4) lists. Actual runtime memory depends on context size and hardware.
 
-Setup checks curl and jq, offers to install Ollama via its official installer, starts a local server if needed, and pulls the selected model. Retry with `ai` after a setup failure. If the server stops later, run `ollama serve`. The chosen model is appended to `~/.config/ai/config` and existing prompts are preserved. Both files respect `XDG_CONFIG_HOME`. Edit the last `AI_MODEL` setting to change defaults after downloading another model with `ollama pull`.
+Base setup checks curl and jq. First use offers to install Ollama via its official installer, starts a local server if needed, and pulls the selected model. Retry with `ai` after a setup failure. If the server stops later, run `ollama serve`. The chosen model is appended to `~/.config/ai/config` and existing prompts are preserved. Both files respect `XDG_CONFIG_HOME`. Edit the last `AI_MODEL` setting to change defaults after downloading another model with `ollama pull`.
 
 ~~~bash
 ai -v explain Linux permissions
@@ -94,10 +114,10 @@ The launcher forwards arguments to the upstream executable. `aic` and `aie` abbr
 
 ## Add a command by hand
 
-Create one executable file. The filename becomes the command. Use letters, numbers, underscores, dots or hyphens, starting with a letter, number or underscore. The installer reserves `tldr`.
+Create one executable file. The filename becomes the command. Use letters, numbers, underscores, dots or hyphens, starting with a letter, number or underscore. The installer reserves `tldr`, `chrinux` and `chrinux-setup`. Add any runtime dependencies to the commands group in `dependencies.sh`, including package-name mappings and a missing-dependency test.
 
 ~~~bash
-cd ~/linux-custom-commands
+cd ~/chrinux-linux-setup-cli
 cat > commands/today <<'EOF'
 #!/usr/bin/env bash
 date +%F
@@ -114,4 +134,4 @@ Document it in the table, then commit and push the executable and README. The in
 
 `bash test.sh` uses a temporary home, checks repeated installs, collisions, global instruction preservation, shell hooks and command behavior. Set `LIL_HELPER_URL` to a trusted local clone of the upstream repository to include the first-run test with a simulated Ollama pull.
 
-To uninstall, remove the source line mentioning `linux-custom-commands/shell.sh` from your Bash and Zsh startup files. Remove the marked `linux-custom-commands` block from each global agent file. After saving any local edits to the helper checkout, remove `~/.local/share/linux-custom-commands` and restart the shell. Ollama models, AI settings and the source checkout are managed separately.
+To uninstall, remove the source line mentioning `linux-custom-commands/shell.sh` from your Bash and Zsh startup files. Remove the marked `linux-custom-commands` block from each global agent file. After saving any local edits to the helper checkout, remove `~/.local/share/linux-custom-commands` and restart the shell. Remove the `~/.local/bin/ast-grep` link if it targets the suite. RTK, Ponytail, Codebase Memory MCP, Ollama models, AI settings and the source checkout are managed separately.
