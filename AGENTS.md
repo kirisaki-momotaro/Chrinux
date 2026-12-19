@@ -10,6 +10,8 @@ AI_PROMPT.md holds portable text for the four ai modes. Never copy a local promp
 
 Keep prompt actions in one menu each. Preserve the private preferences file when changing the UI. Add read-only checks in tool_status.py for new tools, with fixed public release URLs and offline tests. Never display raw agent instructions or subprocess errors in the report. Keep version comparisons separate from service health. When adding results, check the status_rows markers and counts in terminal_ui.py at narrow and wide sizes, including NO_COLOR.
 
+Keep Zsh optional. Test setup-zsh.sh and terminal.zsh with a temporary HOME and ZDOTDIR. Never use live package managers or chsh in tests. Verify repeated updates, failed staging, alias and theme preservation, and both outcomes of the separate login-shell question. Never track startup files, command history or backups.
+
 ## Personal Linux commands
 
 Test Chrome package selection with stub downloads and package managers. Keep browser installation opt-in.

@@ -3,6 +3,7 @@
 import ast
 import curses
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -26,6 +27,7 @@ tools = {
     "workflow": (prompt_names["workflow"], "Help agents add commands and update the Chrinux repo with your approval."),
     "mine": (prompt_names["mine"], "Use my coding and reply preferences in Codex and Claude across projects."),
     "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
+    "zsh": ("Zsh + terminal toolkit", "Update Zsh, fuzzy search, suggestions and colors. Keep your theme."),
     "ollama": ("Ollama", "Install Ollama locally. Use Choose ai model to set the default for ai."),
     "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
     "claude": ("Claude Code", "Install or update Claude Code using its official installer."),
@@ -228,6 +230,7 @@ def menu(screen):
         "chrome": shutil.which("google-chrome-stable") or shutil.which("google-chrome"),
         "memory": shutil.which("codebase-memory-mcp"),
     }
+    installed["zsh"] = (root / "zsh/current/terminal.zsh").is_file()
     selected = set() if installed["commands"] else {"commands"}
     initial_prompts = prompt_choices()
     enabled = initial_prompts.copy()
@@ -293,6 +296,8 @@ def menu(screen):
                 line(index - first + first_row, f" {'>' if cursor == index else ' '} {name:<{content_width - 4}}", highlight if cursor == index else style("cream"))
                 continue
             action = "Detected" if installed.get(tool, shutil.which(tool)) else "Install"
+            if tool == "zsh" and installed[tool]:
+                action = "Refresh"
             if tool == "commands" and installed[tool]:
                 action = "Add missing"
             checked = tool in selected or tool in enabled
@@ -385,12 +390,36 @@ def ponytail():
             run(agent, "plugin", "update" if plugin in plugins else "install", plugin)
 
 
+def offer_default_zsh():
+    """Only change the login shell after the toolkit passes its startup checks."""
+    current = pwd.getpwuid(os.getuid()).pw_shell
+    if Path(current).name == "zsh":
+        print("Zsh is already your login shell.")
+        return
+    allowed = Path("/etc/shells").read_text().splitlines()
+    target = next((path for path in (shutil.which("zsh"), "/usr/bin/zsh", "/bin/zsh")
+                   if path in allowed and os.access(path, os.X_OK)), None)
+    if not target or not shutil.which("chsh"):
+        print("Zsh is ready. Changing the login shell requires chsh and an entry in /etc/shells.")
+        return
+    if confirm("Make Zsh your default shell?", f"Change your login shell from {current} to {target} with chsh. This may ask for your password and takes effect on your next login. No keeps your current shell."):
+        run("chsh", "-s", target)
+
+
 def install(tool):
     if tool == "commands":
         overwrite = confirm("Overwrite existing commands?",
                             "Yes refreshes all Chrinux commands and tldr. Matching aliases and functions will be overridden in new shells.\n\nNo installs only missing commands and keeps existing names.")
         args = ["--overwrite"] if overwrite else []
         run(repo / "install.sh", *args)
+    elif tool == "zsh":
+        if confirm("Install or update the Zsh toolkit?", (
+            "Update Zsh and terminal tools through your package manager. A Homebrew login Zsh is updated through Brew too. This may ask for your password.\n\n"
+            "Install fzf, zoxide, ripgrep, fd, bat, tmux and, where available, eza and btop. Download and load three GitHub plugins for fuzzy Tab completion, suggestions and syntax highlighting.\n\n"
+            "Back up .zshrc and add a startup hook. Keep your theme and aliases. Install missing Chrinux commands on a new machine. Changing your login shell is a separate choice."
+        )):
+            run("bash", "setup-zsh.sh")
+            offer_default_zsh()
     elif tool == "ponytail":
         run("bash", "dependencies.sh", "agents")
         ponytail()

@@ -25,7 +25,7 @@ def status_rows(text, width):
         version, gap, result = detail.partition("   ")
         if not gap:
             version, result = "", detail
-        if result.startswith("Up to date") or result in ("Enabled", "responding", "on"):
+        if result.startswith("Up to date") or result in ("Enabled", "Installed", "Zsh enabled", "responding", "on"):
             kind, mark = "OK", "+"
         elif result in ("Missing", "Not executable", "unreachable") or result.endswith("failed"):
             kind, mark = "Issue", "x"

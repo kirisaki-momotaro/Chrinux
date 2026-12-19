@@ -133,6 +133,21 @@ for answer, arguments in [(False, ()), (True, ("--overwrite",))]:
     with patch.dict(ui["install"].__globals__, confirm=Mock(return_value=answer), run=Mock()) as env:
         ui["install"]("commands")
         env["run"].assert_called_once_with(ui["repo"] / "install.sh", *arguments)
+# Only an explicit yes may change the account shell.
+with patch.dict(ui["offer_default_zsh"].__globals__, confirm=Mock(), run=Mock()) as env, \
+     patch.object(ui["pwd"], "getpwuid") as account, patch("shutil.which", return_value="/usr/bin/zsh"), \
+     patch("pathlib.Path.read_text", return_value="/usr/bin/zsh\n"), patch("os.access", return_value=True):
+    account.return_value.pw_shell = "/bin/bash"
+    env["confirm"].return_value = False
+    ui["offer_default_zsh"]()
+    env["run"].assert_not_called()
+    env["confirm"].return_value = True
+    ui["offer_default_zsh"]()
+    env["run"].assert_called_once_with("chsh", "-s", "/usr/bin/zsh")
+    account.return_value.pw_shell = "/usr/bin/zsh"
+    ui["offer_default_zsh"]()
+    assert env["confirm"].call_count == 2
+
 screen = Mock()
 screen.getmaxyx.return_value = (24, 80)
 with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", create=True), patch.object(curses, "has_colors", return_value=False):
@@ -151,6 +166,8 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     assert menu(screen) == {"configure"}
     screen.getch.side_effect = [10] + [ord("j")] * 3 + [ord(" "), 10]
     assert menu(screen) == settings | {"vscode"}
+    screen.getch.side_effect = [10] + [ord("j")] * 4 + [ord(" "), 10]
+    assert menu(screen) == settings | {"zsh"}
     screen.getch.side_effect = [10, ord("k"), ord(" "), 10]
     assert menu(screen) == settings | {"screenshot"}
     screen.getch.side_effect = [10, ord("k"), ord("k"), ord(" "), 10]
@@ -327,4 +344,5 @@ if [[ -n ${LIL_HELPER_URL:-} ]]; then
     ai --help | grep 'Usage: ai'
     ai --help </dev/null | grep 'Usage: ai'
 fi
+bash test-zsh.sh
 echo 'Smoke checks passed'

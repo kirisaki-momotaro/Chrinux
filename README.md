@@ -56,6 +56,7 @@ Optional tools start unchecked. **Detected** means Chrinux found the tool on thi
 | Optional selection | Setup |
 | --- | --- |
 | [Visual Studio Code](https://code.visualstudio.com/docs/setup/linux) | Asks before installing the latest stable build or updating it. Uses an existing Snap, a Microsoft deb or rpm, or a per-user Linux archive. |
+| Zsh + terminal toolkit | Install or refresh the complete terminal bundle. Changing your default shell is a separate choice. |
 | [Google Chrome](https://support.google.com/chrome/answer/95346?hl=en) | After confirmation, installs or updates Chrome Stable system-wide using Google's x86-64 or ARM64 package with apt-get, dnf or zypper. Relaunch Chrome to use the update. |
 | [Ollama](https://docs.ollama.com/linux) | Installs or updates the runtime with the official Linux installer. The bundled `ai` also offers installation on first use and asks which model to download. |
 | [Codex CLI](https://developers.openai.com/codex/cli/) | Asks before installing or updating with the official standalone installer. |
@@ -69,6 +70,19 @@ Optional tools start unchecked. **Detected** means Chrinux found the tool on thi
 RTK and Codebase Memory MCP use the latest installation scripts downloaded from their GitHub repositories with curl. Optional binaries use `~/.local/bin`. If needed, add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file. A failed selection is reported at the end so you can retry it individually.
 
 Open a new terminal. Try `lsfolders ~`, `files .` or `tldr tar`. Run **`chrinux`** or `chrinux-setup` from any directory to reopen the menu after installing the commands. Keep the checkout in place. Start fresh agent sessions to load the global instructions.
+
+### Zsh + terminal toolkit
+
+In `chrinux`, choose **Install or update tools → Zsh + terminal toolkit**. Press Space, Enter and review the confirmation. Rerun the same option to refresh packages and plugins. Open a new Zsh terminal afterward. If another shell is your login default, Chrinux separately offers to switch it with `chsh`. This defaults to **No**. Log out and back in after a switch. If Zsh is already your login shell, nothing changes there.
+
+- **Tab** filters completions with [fzf-tab](https://github.com/Aloxaf/fzf-tab). **Ctrl+R** searches history, **Ctrl+T** inserts a file and **Alt+C** jumps to a folder using [fzf](https://github.com/junegunn/fzf).
+- **Right Arrow** accepts a [history suggestion](https://github.com/zsh-users/zsh-autosuggestions). [Syntax highlighting](https://github.com/zsh-users/zsh-syntax-highlighting) colors the command as you type.
+- Use `z project` to revisit a directory and `zi` to browse [zoxide](https://github.com/ajeetdsouza/zoxide) matches. Use `rg` for text search, `fd` for filenames, `bat` for highlighted files and `tmux` for persistent terminal sessions.
+- Where available, `btop` shows system activity and `eza` provides file listings. The toolkit adds `ll` and `lt` for details and a two-level tree when those names are free. Your aliases, theme and existing plugins take priority. A plain Zsh prompt gets a colored path and success indicator.
+
+Setup uses your distribution's package manager and may ask for sudo. It also upgrades a Homebrew-managed login Zsh using the adjacent Brew executable. The three linked plugins are downloaded from their upstream GitHub branches and run as your user. Chrinux tests a fresh copy before switching to it. It does not update third-party theme or framework checkouts. On a new machine it also runs the missing-command installer. Press **v** to check the login shell, startup hook and managed plugin files.
+
+Chrinux appends a startup line to `~/.zshrc` (or `$ZDOTDIR/.zshrc`) and prints the path to its private backup under `~/.local/share/linux-custom-commands/zsh/`. To disable just the toolkit, remove the line containing `zsh/current/terminal.zsh` and restart Zsh. Keep the separate `shell.sh` line for your commands. If startup fails, use `zsh -f` to edit the file without loading it. Installed packages and the login shell are independent of this hook.
 
 ### Direct installation without the menu
 

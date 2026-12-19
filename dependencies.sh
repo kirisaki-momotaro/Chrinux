@@ -9,7 +9,7 @@ packages() {
         elevate=(sudo)
     fi
     if command -v apt-get >/dev/null; then
-        "${elevate[@]}" apt-get update
+        if [[ ${apt_ready:-no} != yes ]]; then "${elevate[@]}" apt-get update; fi
         "${elevate[@]}" apt-get install -y -- "$@"
     elif command -v dnf >/dev/null; then
         "${elevate[@]}" dnf install -y "$@"
@@ -47,6 +47,32 @@ require() {
         for cmd in "$@"; do
             command -v "$cmd" >/dev/null || { echo "Still missing $cmd" >&2; exit 1; }
         done
+    fi
+}
+
+zsh_tools() {
+    # Install by package name even when the binary exists, so reruns get updates.
+    local fd=fd-find shell brew apt_ready=no
+    local -a login_tools=()
+    if ! command -v chsh >/dev/null; then
+        if command -v apt-get >/dev/null; then login_tools=(passwd)
+        elif command -v dnf >/dev/null; then login_tools=(util-linux-user)
+        else login_tools=(util-linux); fi
+    fi
+    if command -v pacman >/dev/null || command -v zypper >/dev/null; then fd=fd; fi
+    packages zsh git fzf ripgrep "$fd" bat tmux zoxide "${login_tools[@]}"
+    apt_ready=yes
+    # Some older distributions do not package these extras.
+    local extra
+    for extra in eza btop; do
+        packages "$extra" || echo "Optional package unavailable: $extra" >&2
+    done
+
+    # A Linuxbrew login shell can be different from the system zsh on PATH.
+    shell=$(getent passwd "$(id -u)" | cut -d: -f7)
+    brew=${shell%/*}/brew
+    if [[ ${shell##*/} == zsh && -x $brew ]] && "$brew" list --versions zsh >/dev/null; then
+        "$brew" upgrade zsh
     fi
 }
 
@@ -134,6 +160,7 @@ case "$1" in
             require nautilus
         fi
         ;;
+    zsh) zsh_tools ;;
     vscode) vscode ;;
     chrome) chrome ;;
     python-tools) python_tools ;;

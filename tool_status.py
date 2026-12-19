@@ -4,6 +4,7 @@ import filecmp
 import http.client
 import json
 import os
+import pwd
 from pathlib import Path
 import re
 import shutil
@@ -104,6 +105,21 @@ def tool_check(item):
 
 
 def local_checks(shortcut):
+    yield "# Zsh"
+    shell = pwd.getpwuid(os.getuid()).pw_shell
+    yield "Login shell: " + ("Zsh enabled" if Path(shell).name == "zsh" else "Other shell")
+    profile = Path(os.getenv("ZDOTDIR") or Path.home()) / ".zshrc"
+    toolkit = root / "zsh/current"
+    if toolkit.is_dir():
+        try:
+            active = "linux-custom-commands/zsh/current/terminal.zsh" in profile.read_text()
+        except (OSError, UnicodeError):
+            active = False
+        yield "Startup hook: " + ("Enabled" if active else "Missing")
+        for plugin in ("fzf-tab", "zsh-autosuggestions", "zsh-syntax-highlighting"):
+            yield plugin + ": " + ("Installed" if (toolkit / plugin / (plugin + ".plugin.zsh")).is_file() else "Missing")
+    else:
+        yield "Toolkit: Not configured"
     yield "# Settings"
     yield "Shift+Win+S: " + ("Disabled" if shortcut == "Enable" else shortcut)
     try:
