@@ -12,7 +12,7 @@ cd ~/chrinux-linux-setup-cli
 ./chrinux-setup
 ~~~
 
-Chrinux opens a keyboard menu with a chestnut pixel cocker spaniel. The portrait shows a close-up of the spaniel’s nose and long ears against a red and white blanket. A smaller version fits short terminals. Use **Up/Down** or **j/k** to move, **Home/End** to jump, **Enter** to choose, **Esc** to go back and **q** to quit. The text beside the dog explains the highlighted option. Press **?** for the offline guide from any menu. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome.
+Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a chestnut cocker spaniel. A plain title replaces the wordmark when space or character support is limited. The portrait shows a close-up of the spaniel’s nose and long ears against a red and white blanket. A smaller version fits short terminals. Use **Up/Down** or **j/k** to move, **Home/End** to jump, **Enter** to choose, **Esc** to go back and **q** to quit. The text beside the dog explains the highlighted option. Press **?** for the offline guide from any menu. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome.
 
 | Home menu | What it does |
 | --- | --- |
@@ -123,7 +123,7 @@ Global preferences ask agents to inspect each project's actual layout and test c
 
 From a different project, start a new session and ask **“Where would you save a personal Linux command? Just show me the path.”** It should identify this checkout's `commands/` folder.
 
-Then try **“Create a personal Linux command called biggest that lists the ten largest files in a directory.”** The global instructions point to [AGENTS.md](AGENTS.md). They tell the agent to update this checkout, add the executable, document it, test it, install it, commit the requested files and push to main. Say “keep it local” to skip publication. Project-specific scripts belong in their own project.
+Then try **“Create a personal Linux command called biggest that lists the ten largest files in a directory.”** The global instructions point to [AGENTS.md](AGENTS.md). Unless you already specified the scope, the agent should first ask whether to add it to Chrinux and publish it publicly or keep it local. Local-only commands stay outside the checkout. For approved additions the agent documents, tests and installs the command. Publishing requires your approval. The instructions require privacy checks on files, diffs, outgoing commits and author metadata. These are instructions for agents, not an automatic Git restriction. Project-specific scripts belong in their own project.
 
 The agent needs filesystem access to the checkout, permission to run commands, and GitHub push access. Agent instructions guide each session. There is no background sync service. Pull on other machines as shown above.
 

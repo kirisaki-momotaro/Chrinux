@@ -81,6 +81,9 @@ for file in "$CODEX_HOME/AGENTS.override.md" "$CLAUDE_CONFIG_DIR/CLAUDE.md"; do
     [[ $(grep -Fc "$PWD/AGENTS.md" "$file") == 1 ]]
     [[ $(grep -Fc "private example rule" "$file") == 1 ]]
     grep -Fq 'operator mode on' "$file"
+    grep -Fq 'Wait for my answer before changing Chrinux' "$file"
+    grep -Fq 'Always check for private information' "$file"
+    grep -Fq 'only if I approved publication' "$file"
 done
 project=$sandbox/project
 git init -q "$project"
@@ -119,6 +122,14 @@ for answer, arguments in [(False, ()), (True, ("--overwrite",))]:
 screen = Mock()
 screen.getmaxyx.return_value = (24, 80)
 with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return_value=False):
+    screen.encoding = "UTF-8"
+    for size, title in [((21, 50), " CHRINUX SETUP"), ((27, 80), " " + ui["WORDMARK"][0])]:
+        screen.getmaxyx.return_value = size
+        screen.addnstr.reset_mock()
+        screen.getch.side_effect = [ord("q")]
+        assert not menu(screen)
+        assert any(call.args[2] == title for call in screen.addnstr.call_args_list)
+    screen.getmaxyx.return_value = (24, 80)
     screen.getch.side_effect = [10, curses.KEY_DOWN, ord(" "), 10]
     assert menu(screen) == {"vscode"}
     screen.getch.side_effect = [10, ord("k"), ord(" "), 10]

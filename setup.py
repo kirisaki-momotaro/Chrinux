@@ -93,6 +93,14 @@ def ssh_choices():
     return choices
 
 
+# Two pixels per terminal cell keep the wordmark square beside the dog.
+WORDMARK = (
+    "▄█▀▀▀ █   █ █▀▀▀▄ ▀█▀ █▄  █ █   █ █   █",
+    "█     █▄▄▄█ █▄▄▄▀  █  █▀█ █ █   █  ▀▄▀",
+    "█▄    █   █ █ ▀▄   █  █ ▀██ █   █ ▄▀ ▀▄",
+    " ▀▀▀▀ ▀   ▀ ▀   ▀ ▀▀▀ ▀   ▀  ▀▀▀  ▀   ▀",
+)
+
 # Two rows per terminal cell. Chestnut curls frame a honey-colored face.
 SPANIEL = (
     "            rrrrrrrrr",
@@ -239,7 +247,6 @@ def menu(screen):
             continue
         sprite_left = content_width - max(map(len, sprite))
         mascot(screen, top, left + sprite_left, sprite, style, color)
-        line(0, " CHRINUX SETUP", style("honey") | curses.A_BOLD)
         title = "Chris + Linux"
         if checklist:
             title = "Setup tools"
@@ -247,14 +254,23 @@ def menu(screen):
             title = "Agent prompts"
         elif options is not dashboard:
             title = "GitHub SSH key"
-        line(1, " " + title, lilac)
         description = options[keys[cursor]][1]
         if keys[cursor] == "screenshot" and screenshot_status == "Enabled":
             description = "Shift+Win+S already opens the GNOME screenshot picker on this machine."
         if keys[cursor] == "screenshot" and bindings is None:
             description = "This shortcut needs a GNOME desktop session with the screenshot picker."
         details = textwrap.wrap(description, sprite_left - 2)
-        start = min(3, first_row - len(details) - 1)
+        # Reserve the description and counter before choosing the larger title.
+        room = first_row - len(details) - 1
+        if sprite_left >= len(WORDMARK[0]) + 2 and room >= 5 and "UTF" in str(screen.encoding).upper():
+            for row, pixels in enumerate(WORDMARK):
+                line(row, " " + pixels, style("honey" if row < 2 else "peach") | curses.A_BOLD)
+            line(4, " " + title, lilac)
+            start = min(6, room)
+        else:
+            line(0, " CHRINUX SETUP", style("honey") | curses.A_BOLD)
+            line(1, " " + title, lilac)
+            start = min(3, room)
         for index, detail in enumerate(details):
             line(start + index, " " + detail, style("cream"))
         status = f"{len(selected)} selected" if checklist else f"{cursor + 1} of {len(keys)}"
