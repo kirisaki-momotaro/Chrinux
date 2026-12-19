@@ -9,4 +9,4 @@ case ${1:-} in
     project) exec "$repo/setup-agents.sh" project ;;
 esac
 bash "$repo/dependencies.sh" menu
-exec python3 "$repo/setup.py" "$@"
+exec python3 -B "$repo/setup.py" "$@"

@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Interactive Linux command and agent setup."""
+import ast
 import curses
 import os
 import re
 import shutil
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
+
+from terminal_ui import confirm, panel
 
 repo = Path(__file__).resolve().parent
 home = Path.home()
@@ -16,38 +20,69 @@ codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
 claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
 plugin = "ponytail@ponytail"
 tools = {
-    "commands": ("Commands + tldr + Nano", "Install missing utilities and link chrinux-setup."),
-    "overwrite": ("Overwrite conflicts", "Refresh all suite commands and override aliases."),
-    "vscode": ("Visual Studio Code", "Latest stable editor for openrepo. Asks first."),
-    "ollama": ("Ollama", "Local model runtime. Pick your model later in ai."),
-    "codex": ("Codex CLI", "Latest official Codex release. Asks first."),
-    "claude": ("Claude Code", "Latest official Claude Code release. Asks first."),
-    "agents": ("Install shared prompt", "Apply to Codex and Claude Code in all projects."),
-    "rtk": ("RTK", "Compress output. Choose agents in RTK setup."),
-    "ponytail": ("Ponytail", "Add the plugin to installed agent CLIs."),
-    "memory": ("Codebase Memory MCP", "Install local code indexing and agent hooks."),
-    "ast-grep": ("ast-grep", "Search code by syntax using the ast-grep CLI."),
+    "commands": ("Commands + tldr + Nano", "Install shell commands, tldr and Nano. Choose whether to replace conflicts."),
+    "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
+    "ollama": ("Ollama", "Install Ollama locally. Run ai later to choose and download a model."),
+    "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
+    "claude": ("Claude Code", "Install or update Claude Code using its official installer."),
+    "agents": ("Install shared prompt", "Apply shared and private rules to Codex and Claude Code in all projects."),
+    "rtk": ("RTK", "Shorten command output for AI agents. RTK asks which agents to configure."),
+    "ponytail": ("Ponytail", "Add or update the plugin that guides Codex and Claude toward simpler code."),
+    "memory": ("Codebase Memory MCP", "Install local code search and agent hooks. Updates may stop the indexer."),
+    "ast-grep": ("ast-grep", "Install syntax-aware code search in a separate Python environment."),
+    "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }
 prompts = {
-    "edit": ("Edit private additions", "Local only. Save in Nano to refresh both agents."),
-    "--shared": ("Edit shared PROMPT.md", "Tracked by Git. Save locally before publishing."),
-    "apply": ("Apply global instructions", "Refresh both agents on this machine."),
-    "pull": ("Pull shared updates", "Fast-forward Chrinux and refresh both agents."),
-    "push": ("Review and push shared edits", "Review the shared diff and confirm publication."),
-    "project": ("Adapt current project", "Preview guidance for the current Git project."),
+    "edit": ("Edit private additions", "Edit private rules in Nano. They apply on this machine and stay out of Git."),
+    "--shared": ("Edit shared PROMPT.md", "Edit the shared prompt locally. Publishing requires a separate action."),
+    "apply": ("Apply global instructions", "Rebuild global instructions from shared rules and your local additions."),
+    "pull": ("Pull shared updates", "Pull GitHub updates and apply the shared prompt to both agents locally."),
+    "push": ("Review and push shared edits", "Review the shared prompt diff. Confirm to push only PROMPT.md publicly."),
+    "project": ("Adapt current project", "Preview rules for this Git project. Save locally after confirmation."),
 }
 
 
 dashboard = {
-    "tools": ("Install or update tools", "Choose commands, editors and agent integrations."),
-    "apply": ("Install shared prompt", "Apply to Codex and Claude Code in all projects."),
-    "update": ("Update Chrinux", "Pull main and refresh managed commands."),
-    "prompts": ("Agent prompts", "Edit private or shared rules and sync agents."),
-    "project": ("Adapt current project", "Preview guidance for the current Git project."),
-    "ssh": ("Choose GitHub SSH key", "Select an existing key for this checkout only."),
-    "push": ("Publish shared prompt", "Review PROMPT.md before pushing to GitHub."),
-    "publish-command": ("Publish a command", "Review one executable from commands/ and push."),
+    "tools": ("Install or update tools", "Choose commands, editors, AI tools and desktop shortcuts for this machine."),
+    "apply": ("Install shared prompt", "Apply shared and private rules to Codex and Claude Code in all projects."),
+    "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
+    "prompts": ("Agent prompts", "Edit private or shared rules and sync them between machines via Git."),
+    "project": ("Adapt current project", "Preview rules for this Git project. Save locally after confirmation."),
+    "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
+    "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
+    "push": ("Publish shared prompt", "Review and push only PROMPT.md to GitHub. Published changes are public."),
+    "publish-command": ("Publish a command", "Pick one command, review the diff and confirm a public push to GitHub."),
 }
+
+
+SCREENSHOT_KEY = ("org.gnome.shell.keybindings", "show-screenshot-ui")
+SHORTCUT = "<Shift><Super>s"
+
+
+def screenshot_bindings():
+    """Read GNOME's existing shortcuts, including the typed empty array @as []."""
+    desktop = os.getenv("XDG_CURRENT_DESKTOP", "").lower()
+    if "gnome" not in desktop or not shutil.which("gsettings"):
+        return None
+    result = subprocess.run(["gsettings", "get", *SCREENSHOT_KEY], capture_output=True, text=True)
+    if result.returncode:
+        return None
+    return ast.literal_eval(result.stdout.strip().removeprefix("@as "))
+
+
+def has_shortcut(bindings):
+    return any(key.lower() in ("<shift><super>s", "<super><shift>s") for key in bindings)
+
+
+def enable_screenshot():
+    bindings = screenshot_bindings()
+    if bindings is None:
+        raise RuntimeError("Run setup in GNOME with the built-in screenshot picker and gsettings.")
+    if not has_shortcut(bindings):
+        run("gsettings", "set", *SCREENSHOT_KEY, repr([*bindings, SHORTCUT]))
+        if not has_shortcut(screenshot_bindings() or []):
+            raise RuntimeError("GNOME did not save the shortcut. Check keyboard settings.")
+    print("Shift+Win+S opens the GNOME screenshot picker.")
 
 
 def ssh_choices():
@@ -55,94 +90,123 @@ def ssh_choices():
     choices = {"keep": ("Keep current settings", "Return without changing Git configuration.")}
     for path in sorted((home / ".ssh").glob("*.pub")):
         if path.is_file() and re.fullmatch(r"[\w.-]+\.pub", path.name) and not path.name.endswith("-cert.pub"):
-            choices["ssh:" + path.name] = (path.name, "Test this identity for Chrinux before saving.")
-    choices["ssh:default"] = ("Use default SSH settings", "Remove this checkout's SSH command override.")
+            choices["ssh:" + path.name] = (path.name, "Test this identity with GitHub. Only its path is saved in local Git config.")
+    choices["ssh:default"] = ("Use default SSH settings", "Remove Chrinux's SSH override. Git will use your normal SSH settings.")
     return choices
 
 
-# Two pixel rows fit in each terminal cell. Dots are white, hashes are black.
+# Two rows per terminal cell. Chestnut curls frame a honey-colored face.
 SPANIEL = (
-    "          .........",
-    "        .............",
-    "      .................",
-    "     ...................",
-    "    ...##...........##...",
-    "    ..####.........####..",
-    "   ..##.##.........#.###..",
-    "  ..######.........######..",
-    "  .##.###...........###.##.",
-    " .###..#....#####....#..###.",
-    " .##.#....#..######....#.##.",
-    " .##.#...###########...#.##.",
-    ".##..#...###########...#..##.",
-    ".##.##...#.#######.#...##.##.",
-    ".##.##....#########....##.##.",
-    ".#.###.....#######.....###.#.",
-    ".#.###.......###.......###.#.",
-    " .#.##...#....#....#...##.#.",
-    ".##.##.....#..#..#.....##.##.",
-    ".##.###.....#####.....###.##.",
-    " .##.###..##.....##..###.##.",
-    " .#..####...........####..#.",
-    "  ..##.###.........###.##..",
-    "   ...#..###########..#...",
+    "            rrrrrrrrr",
+    "         rrwwwwwwwwwwww",
+    "       rrwwccchhhhhhccwww",
+    "      rrwchggggggggggghcww",
+    "     rrwhgggaaaaaaaggggghww",
+    "    rrwhgaaaaabbbbaaaaaaghww",
+    "   rrwgaabbbaaaaaaaabbbbagww",
+    "  rrwgabbbbaaaaaaabonnnnogcww",
+    " rrwcabnnnnobaagggaonwnnnbgww",
+    "rrwwgonwnnnobghhhhhbnnnnnbaww",
+    "rwwcaoonnnnbgghgggghbsnssgaaww",
+    "wwcbagbsnssggghccccchgggabaoww",
+    "wcobabaggaghhsssssnnssggaboaoww",
+    "wobabbobgghsnnnnnnnnnnsgaoboabw",
+    "obbaabbaggsnnnnnnnnnnnnsabbbaao",
+    "obbabboggsnnnkkknnnkkknngobbabo",
+    "obaabbbggsnnkkkknnnkkknngobabbo",
+    "obaobbbaghnsnnnnknnnnnsgaobabbo",
+    "obaobbaggghsnnnnknnnnshgabobbao",
+    "obbabbaggghhhssskssshgggboababo",
+    "obbaaobbaggggggbkbaagggaobbabao",
+    "obbaabobbggaabbkkkbbaaggbobaabo",
+    "oababboobbaagghhhhhggaabbobbaao",
+    " obboabboobbbaaaaaaabbboobabbo",
 )
 
 SPANIEL_FACE = (
-    "        .........",
-    "      .............",
-    "    .................",
-    "   ..###.........###..",
-    "  ..##.##.......##.##..",
-    " .#.#####.......#####.#.",
-    " .##.##...#####...##.##.",
-    ".##.#...##.###.##...#.##.",
-    ".#.##...#########...##.#.",
-    ".#.##....#######....##.#.",
-    ".#.##......###......##.#.",
-    " .#.##......#......##.#.",
-    " .##.##..###.###..##.##.",
-    "  ...#.#.........#.#...",
+    "        rrrwwww",
+    "     rwwwhhhhccwww",
+    "   rrwhgaaaaaaaagcww",
+    "  rrwgaabbaaaabbbaahww",
+    " rrwabonnoagaonwnnbaghw",
+    " rwagonwnnahhgbnnsbaabw",
+    "rwbaabssaghhhssshggaobaww",
+    "wobaobaghssnnnnnnsgaobabw",
+    "obabbagsnnnnnnnnnnngaobbo",
+    "obabobgsnkknnnnkknsgaobbo",
+    "obaobbagnnnnnnnnnngaobabo",
+    "obaobbaghhsnnnsshhgaobabo",
+    "obbaobbagggbkbbgggaboabbo",
+    " obbaboobbbbbbabbboobabo",
 )
 
+# Each pixel or menu role has a 256-color shade and a basic terminal fallback.
+PALETTE = {
+    " ": (-1, -1), "o": (52, 0), "b": (95, 1), "a": (130, 3),
+    "g": (173, 3), "h": (180, 7), "c": (223, 7), "w": (231, 7),
+    "n": (235, 0), "k": (232, 0), "s": (241, 4), "r": (160, 1),
+    "honey": (222, 3), "mint": (121, 2), "lilac": (183, 5),
+    "cream": (230, 7), "peach": (216, 3), "ink": (235, 0),
+}
 
-def mascot(screen, top, left, sprite, color):
-    """Combine pairs of pixels into half-block characters for a square pixel grid."""
+
+def terminal_palette(color):
+    """Allocate only the color pairs used by this terminal and sprite."""
+    pairs = {}
+
+    def style(foreground, background=" "):
+        if not color:
+            return curses.A_REVERSE if background != " " else 0
+        shade = 0 if curses.COLORS >= 256 else 1
+        pair = PALETTE[foreground][shade], PALETTE[background][shade]
+        if pair not in pairs:
+            number = len(pairs) + 1
+            curses.init_pair(number, *pair)
+            pairs[pair] = curses.color_pair(number)
+        return pairs[pair]
+
+    return style
+
+
+def mascot(screen, top, left, sprite, style, color):
+    """Use the foreground for the upper pixel and the background for the lower."""
     if "UTF" not in str(screen.encoding).upper():
-        screen.addstr(top + 2, left, r"U^ o w o ^U")
+        screen.addstr(top + 2, left, "U^ o w o ^U", style("honey"))
         return
     for row in range(0, len(sprite), 2):
         upper, lower = sprite[row:row + 2]
-        for column, (a, b) in enumerate(zip(upper.ljust(30), lower.ljust(30))):
+        for column, (a, b) in enumerate(zip(upper.ljust(31), lower.ljust(31))):
             if a == b == " ":
                 continue
-            if color and {a, b} == {"#", "."}:
-                char, style = ("▀" if a == "#" else "▄"), curses.color_pair(5)
+            if not color:
+                char = (" ", "▄", "▀", "█")[2 * (a in "ahgcwr") + (b in "ahgcwr")]
+                paint = 0
+            elif a == " ":
+                char, paint = "▄", style(b)
+            elif b == " " or a == b:
+                char, paint = ("▀" if b == " " else "█"), style(a)
             else:
-                pixel = "#" if color and "#" in (a, b) else "."
-                char = (" ", "▄", "▀", "█")[2 * (a == pixel) + (b == pixel)]
-                style = curses.color_pair(4 if pixel == "#" else 3) if color else 0
-            screen.addstr(top + row // 2, left + column, char, style)
+                char, paint = "▀", style(a, b)
+            screen.addstr(top + row // 2, left + column, char, paint)
 
 
 def menu(screen):
     curses.curs_set(0)
-    highlight = curses.A_REVERSE
-    accent = curses.A_BOLD
-    pink = curses.A_BOLD
     color = curses.has_colors() and not os.getenv("NO_COLOR")
     if color:
         curses.start_color()
         curses.use_default_colors()
-        curses.init_pair(1, curses.COLOR_CYAN, -1)
-        curses.init_pair(2, curses.COLOR_MAGENTA, -1)
-        curses.init_pair(3, curses.COLOR_WHITE, -1)
-        curses.init_pair(4, curses.COLOR_BLACK, -1)
-        curses.init_pair(5, curses.COLOR_BLACK, curses.COLOR_WHITE)
-        accent |= curses.color_pair(1)
-        pink |= curses.color_pair(2)
+    style = terminal_palette(color)
+    highlight = style("ink", "honey") | curses.A_BOLD
+    accent = style("mint") | curses.A_BOLD
+    lilac = style("lilac") | curses.A_BOLD
+
 
     options = dashboard
+    bindings = screenshot_bindings()
+    screenshot_status = "GNOME only"
+    if bindings is not None:
+        screenshot_status = "Enabled" if has_shortcut(bindings) else "Enable"
     installed = {
         "commands": (root / "bin/chrinux-setup").exists(),
         "agents": any((codex / name).is_file() and "linux-custom-commands" in (codex / name).read_text()
@@ -158,13 +222,14 @@ def menu(screen):
         keys = list(options)
         screen.erase()
         height, width = screen.getmaxyx()
-        left = max(0, (width - 50) // 2)
-        # Reserve one row per visible choice and three for the keyboard hints.
-        available = height - min(len(keys), 11) - 3
+        content_width = min(74, max(50, width - 6))
+        left = max(0, (width - content_width) // 2)
+        # Keep the header and keyboard hints visible while long menus scroll.
+        available = height - min(len(keys), 11) - 2
         sprite = SPANIEL if available >= len(SPANIEL) // 2 else SPANIEL_FACE
         first_row = min(available, len(sprite) // 2 + 1)
-        footer = min(first_row + 11, height - 3)
-        top = max(0, (height - footer - 4) // 2)
+        footer = min(first_row + 12, height - 2)
+        top = max(0, (height - footer - 3) // 2)
 
         def line(row, text, style=0):
             if row + top < height and width > left + 1:
@@ -175,8 +240,9 @@ def menu(screen):
             if screen.getch() in (27, ord("q")):
                 return set()
             continue
-        mascot(screen, top, left + (19 if sprite is SPANIEL else 21), sprite, color)
-        line(1, "  CHRINUX SETUP", accent)
+        sprite_left = content_width - max(map(len, sprite))
+        mascot(screen, top, left + sprite_left, sprite, style, color)
+        line(0, " CHRINUX SETUP", style("honey") | curses.A_BOLD)
         title = "Chris + Linux"
         if checklist:
             title = "Setup tools"
@@ -184,51 +250,67 @@ def menu(screen):
             title = "Agent prompts"
         elif options is not dashboard:
             title = "GitHub SSH key"
-        line(2, "  " + title, pink)
-        status = f"{len(selected)} selected" if checklist else "Choose one"
-        line(4, "  " + status, accent)
-        first = max(0, cursor - 10)
-        for index, tool in enumerate(keys[first:first + 11], first):
+        line(1, " " + title, lilac)
+        description = options[keys[cursor]][1]
+        if keys[cursor] == "screenshot" and screenshot_status == "Enabled":
+            description = "Shift+Win+S already opens the GNOME screenshot picker on this machine."
+        if keys[cursor] == "screenshot" and bindings is None:
+            description = "This shortcut needs a GNOME desktop session with the screenshot picker."
+        details = textwrap.wrap(description, sprite_left - 2)
+        for index, detail in enumerate(details[:first_row - 4]):
+            line(index + 3, " " + detail, style("cream"))
+        status = f"{len(selected)} selected" if checklist else f"{cursor + 1} of {len(keys)}"
+        line(first_row - 1, " " + status, style("honey"))
+        visible = min(12, height - first_row - 2)
+        first = max(0, cursor - visible + 1)
+        for index, tool in enumerate(keys[first:first + visible], first):
             name = options[tool][0]
             if not checklist:
-                line(index - first + first_row, f" {'>' if cursor == index else ' '} {name:40}", highlight if cursor == index else 0)
+                line(index - first + first_row, f" {'>' if cursor == index else ' '} {name:<{content_width - 4}}", highlight if cursor == index else style("cream"))
                 continue
             action = "Update" if installed.get(tool, shutil.which(tool)) else "Install"
             if tool == "commands" and installed[tool]:
                 action = "Add missing"
-            if tool == "overwrite":
-                action = "Optional"
             mark = "x" if tool in selected else " "
             pointer = ">" if cursor == index else " "
-            line(index + first_row, f"{pointer} [{mark}] {name:27} {action:12}",
-                 highlight if cursor == index else 0)
-        line(footer, options[keys[cursor]][1], accent)
-        line(footer + 1, " p Agent prompts   s SSH key" if options is dashboard else " Esc Back to home", accent)
-        line(footer + 2, " Up/Down move   Enter choose   q quit" if not checklist else
-             " Up/Down move   Space toggle   Enter run   q quit", pink)
+            row = index - first + first_row
+            if tool == "screenshot":
+                action = screenshot_status
+            line(row, f"{pointer} [{mark}] {name:<{content_width - 20}} {action:12}",
+                 highlight if cursor == index else style("cream"))
+            if cursor != index:
+                screen.addstr(top + row, left + content_width - 13, action, style("mint" if tool in selected else "peach"))
+        line(footer, " p Prompts   s SSH key   ? Help" if options is dashboard else " Esc Back to home   ? Help", accent)
+        line(footer + 1, " Up/Down move   Enter choose   q quit" if not checklist else
+             " Up/Down move   Space toggle   Enter run   q quit", lilac)
         key = screen.getch()
         if key == ord("q") or (key == 27 and options is dashboard):
             return set()
+        if key in (ord("?"), ord("h")) or (
+            key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "docs"
+        ):
+            guide = (repo / "README.md").read_text()
+            guide = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", guide)
+            guide = re.sub(r"(?m)^(?:~~~.*|\|[ |:-]+\|)$", "", guide)
+            panel(screen, "Chrinux guide", guide.replace("**", "").replace("`", ""))
+            screen.clear()
+            continue
         if key == 27:
             options, cursor = dashboard, 0
         elif key in (ord("s"), ord("S")):
             options, cursor = ssh_choices(), 0
         elif key in (ord("p"), ord("P")):
             options, cursor = (dashboard if options is prompts else prompts), 0
+        elif key in (curses.KEY_HOME, curses.KEY_END):
+            cursor = 0 if key == curses.KEY_HOME else len(keys) - 1
         elif key in (curses.KEY_UP, ord("k"), curses.KEY_DOWN, ord("j")):
             cursor = (cursor + (-1 if key in (curses.KEY_UP, ord("k")) else 1)) % len(keys)
         elif key == ord(" ") and checklist:
             tool = keys[cursor]
             selected.symmetric_difference_update({tool})
-            if tool == "overwrite" and tool in selected:
-                selected.add("commands")
-            if tool == "commands" and tool not in selected:
-                selected.discard("overwrite")
         elif key in (10, 13, curses.KEY_ENTER):
             if checklist:
-                if keys[cursor] == "agents":
-                    selected.add("agents")
-                return selected
+                return selected or {keys[cursor]}
             choice = keys[cursor]
             if choice == "ssh":
                 options, cursor = ssh_choices(), 0
@@ -263,9 +345,11 @@ def ponytail():
             run(agent, "plugin", "update" if plugin in plugins else "install", plugin)
 
 
-def install(tool, selected):
+def install(tool):
     if tool == "commands":
-        args = ["--overwrite"] if "overwrite" in selected else []
+        overwrite = confirm("Overwrite existing commands?",
+                            "Yes refreshes all Chrinux commands and tldr. Matching aliases and functions will be overridden in new shells.\n\nNo installs only missing commands and keeps existing names.")
+        args = ["--overwrite"] if overwrite else []
         run(repo / "install.sh", *args)
     elif tool == "agents":
         run(repo / "setup-agents.sh")
@@ -274,13 +358,14 @@ def install(tool, selected):
         ponytail()
     elif tool == "ast-grep":
         run("bash", "install-python-tool.sh", "ast-grep")
+    elif tool == "screenshot":
+        enable_screenshot()
     else:
         run("bash", "dependencies.sh", tool)
 
 
 def confirm_prompt():
-    print("The shared prompt and private additions apply to all projects in new sessions.")
-    return input("Install or update the shared prompt for Codex and Claude Code? [y/N] ").strip().lower() == "y"
+    return confirm("Install shared prompt?", "Apply the shared prompt and your private additions to Codex and Claude Code across all projects. This refreshes only the Chrinux sections in your global instructions.")
 
 
 def main():
@@ -291,15 +376,21 @@ def main():
     original_path = os.environ["PATH"]
     os.environ["PATH"] = local_bin + ":" + original_path
     os.environ["CHRINUX_MENU"] = "yes"
-    selected = curses.wrapper(menu)
+    while True:
+        selected = curses.wrapper(menu)
+        if not selected:
+            return 0
+        result = run_selection(selected, local_bin, original_path)
+        if input("\nEnter: back to menu    q: quit  ").strip().lower() == "q":
+            return result
+
+
+def run_selection(selected, local_bin, original_path):
     if isinstance(selected, str):
         if selected == "apply" and not confirm_prompt():
             return 0
         # Preserve the caller's working directory for project detection.
         return subprocess.call([repo / "setup-agents.sh", selected])
-    if not selected:
-        print("No changes selected.")
-        return 0
     if selected & {"commands", "agents"}:
         if confirm_prompt():
             selected.add("agents")
@@ -307,14 +398,14 @@ def main():
             selected.discard("agents")
     failures = []
     for tool, (name, _) in tools.items():
-        if tool not in selected or tool == "overwrite":
+        if tool not in selected:
             continue
-        if tool in {"vscode", "codex", "claude"}:
-            if input(f"Install or update {name} to the latest release? [y/N] ").lower() != "y":
+        if tool in {"vscode", "codex", "claude", "ollama", "rtk", "memory", "ponytail", "ast-grep"}:
+            if not confirm(f"Install or update {name}?", tools[tool][1] + " This can replace the installed version and change local configuration."):
                 continue
         print(f"\n> {name}", flush=True)
         try:
-            install(tool, selected)
+            install(tool)
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             failures.append(name)
             print(f"Failed to set up {name} — {error}", file=sys.stderr)

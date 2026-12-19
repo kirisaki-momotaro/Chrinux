@@ -65,18 +65,26 @@ if grep -Fq 'private example rule' "$project/AGENTS.md"; then exit 1; fi
 bin=$HOME/.local/share/linux-custom-commands/bin
 [[ $(readlink -f "$bin/chrinux-setup") == "$PWD/chrinux-setup" ]]
 [[ $(readlink -f "$bin/chrinux") == "$PWD/chrinux-setup" ]]
-python3 - <<'PY'
+python3 -B - <<'PY'
 import curses
 import runpy
 from unittest.mock import Mock, patch
 
-menu = runpy.run_path("setup.py")["menu"]
+ui = runpy.run_path("setup.py")
+menu = ui["menu"]
+assert "overwrite" not in ui["tools"]
+for answer, arguments in [(False, ()), (True, ("--overwrite",))]:
+    with patch.dict(ui["install"].__globals__, confirm=Mock(return_value=answer), run=Mock()) as env:
+        ui["install"]("commands")
+        env["run"].assert_called_once_with(ui["repo"] / "install.sh", *arguments)
 screen = Mock()
 screen.getmaxyx.return_value = (24, 80)
 with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return_value=False):
     screen.getch.side_effect = [10, curses.KEY_DOWN, ord(" "), 10]
-    assert menu(screen) == {"commands", "overwrite"}
+    assert menu(screen) == {"vscode"}
     screen.getch.side_effect = [10, ord("k"), ord(" "), 10]
+    assert menu(screen) == {"screenshot"}
+    screen.getch.side_effect = [10, ord("k"), ord("k"), ord(" "), 10]
     assert menu(screen) == {"ast-grep"}
     screen.getch.side_effect = [ord(" "), ord("q")]
     assert not menu(screen)
@@ -88,8 +96,17 @@ with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return
     assert menu(screen) == "publish-command"
     screen.getch.side_effect = [ord("j"), 10]
     assert menu(screen) == "apply"
-    screen.getch.side_effect = [10] + [ord("j")] * 6 + [10]
+    screen.getch.side_effect = [10] + [ord("j")] * 5 + [10]
     assert menu(screen) == {"agents"}
+    from terminal_ui import panel
+    with patch.object(curses, "newwin") as window:
+        box = window.return_value
+        box.getch.side_effect = [10]
+        assert not panel(screen, "Publish?", "Public changes", confirm=True)
+        box.getch.side_effect = [9, 27]
+        assert not panel(screen, "Publish?", "Public changes", confirm=True)
+        box.getch.side_effect = [curses.KEY_RIGHT, 10]
+        assert panel(screen, "Publish?", "Public changes", confirm=True)
 
 from pathlib import Path
 import os
@@ -109,6 +126,21 @@ PY
 [[ ! -e $bin/myip && ! -e $bin/tldr ]]
 [[ $(wc -l < "$HOME/.bashrc") == 2 ]]
 export PATH="$bin:$PATH"
+# Exercise real GNOME settings in a file under the temporary HOME.
+if command -v gsettings >/dev/null && GSETTINGS_BACKEND=keyfile gsettings get org.gnome.shell.keybindings show-screenshot-ui &>/dev/null; then
+    GSETTINGS_BACKEND=keyfile python3 -B - <<'PY'
+import runpy
+import subprocess
+
+ui = runpy.run_path("setup.py")
+for existing in ([], ["Print", "<Alt>Print"], ["<Super><Shift>s"]):
+    subprocess.run(["gsettings", "set", *ui["SCREENSHOT_KEY"], repr(existing)], check=True)
+    ui["enable_screenshot"]()
+    ui["enable_screenshot"]()
+    expected = existing if ui["has_shortcut"](existing) else existing + ["<Shift><Super>s"]
+    assert ui["screenshot_bindings"]() == expected
+PY
+fi
 [[ $(lsfiles "$HOME/sample") == .hidden ]]
 [[ $(lsfolders "$HOME/sample") == "a b" ]]
 [[ $(files "$HOME/sample/.hidden") == $'--select\n'"$HOME/sample/.hidden" ]]

@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from terminal_ui import confirm
+
 repo = Path(__file__).resolve().parent
 shared = repo / "PROMPT.md"
 home = Path.home()
@@ -81,7 +83,7 @@ def choose_ssh(name):
     """Test first so an unusable key cannot replace a working configuration."""
     check_remote()
     if name == "default":
-        if input("Remove the local core.sshCommand override? [y/N] ").lower() == "y":
+        if confirm("Restore default SSH settings?", "Remove the SSH command override for this checkout. Git will use your normal SSH configuration. Your key files stay in place."):
             result = subprocess.run(["git", "config", "--local", "--unset-all", "core.sshCommand"], cwd=repo)
             if result.returncode not in (0, 5):
                 result.check_returncode()
@@ -96,7 +98,7 @@ def choose_ssh(name):
     # An agent-backed identity can use its public file even without a private file on disk.
     identity = public.with_suffix("") if public.with_suffix("").is_file() else public
     command = "ssh -o IdentitiesOnly=yes -i " + shlex.quote(str(identity))
-    if input(f"Test {name} and use it only in this Chrinux checkout? [y/N] ").lower() != "y":
+    if not confirm("Change GitHub SSH identity?", f"Test {name} with GitHub. On success, replace this checkout's SSH setting with the selected identity path. Key contents stay local."):
         return
     git("-c", "core.sshCommand=" + command, "ls-remote", "--exit-code", "origin", "refs/heads/main")
     git("config", "--local", "core.sshCommand", command)
@@ -134,7 +136,8 @@ def publish(path):
     contents = path.read_bytes()
     if b"\0" in contents or not contents:
         sys.exit("Only nonempty text files can be published.")
-    sensitive = (r"BEGIN .*PRIVATE KEY|github_pat_|gh[pousr]_|sk-[a-z0-9_-]{16}|AKIA[A-Z0-9]{16}|"
+    sensitive = (r"BEGIN .*PRIVATE KEY|ssh-(?:rsa|ed25519)\s+AAAA|github_pat_|gh[pousr]_|"
+                 r"sk-[a-z0-9_-]{16}|AKIA[A-Z0-9]{16}|"
                  r"/(?:home|Users)/[^/ ]+/|https?://[^/\s]+:[^/\s]+@|"
                  r"(?:token|secret|password|api[_-]?key)\s*['\"]?\s*[:=]\s*\S+")
     if re.search(sensitive, contents.decode(), re.IGNORECASE):
@@ -153,12 +156,12 @@ def publish(path):
         return
     if any(ord(char) < 32 and char not in "\n\t" for char in diff):
         sys.exit("Control characters in diff. Review the file locally.")
-    print(diff)
+    details = f"Commit only {name} and push to the public Chrinux repository on GitHub (main). Anyone can read the content and commit metadata."
     if any("@users.noreply.github.com>" not in git("var", role)
            for role in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT")):
-        print("Your configured Git name and email will appear in public commit history.")
-    if input(f"Commit and push only {name} to the public Chrinux repo? [y/N] ").lower() != "y":
-        return
+        details += " Your configured email will be public."
+    if not confirm("Publish to GitHub?", details + "\n\n" + diff):
+        return False
     if path.is_symlink() or path.read_bytes() != contents or git("rev-parse", "HEAD") != base:
         sys.exit("The checkout changed during review. Run the command again.")
     if not tracked:
@@ -171,6 +174,7 @@ def publish(path):
         sys.exit("Unexpected committed changes. Review the local commit before pushing.")
     git("push", "origin", commit + ":refs/heads/main")
     print("Published", commit[:8])
+    return True
 
 
 
@@ -196,8 +200,7 @@ def project():
             if path.is_file():
                 lines.append(f"- `{path.relative_to(folder)}` — {rule}")
     body = "\n".join(lines)
-    print(folder, body, sep="\n")
-    if input("Add this guidance to the project's agent files? [y/N] ").lower() != "y":
+    if not confirm("Update project guidance?", f"Write marked sections in AGENTS.md and CLAUDE.md under {folder}. Changes stay local.\n\n{body}"):
         return
     replace_block(folder / "AGENTS.md", "chrinux-project", body)
     claude = folder / "CLAUDE.md"
@@ -227,9 +230,17 @@ def main(args):
             if path:
                 publish(path)
             return
-        publish(shared)
+        if not publish(shared):
+            return
     elif args in (["pull"], ["update"]):
         check_remote()
+        details = "Fast-forward the Chrinux checkout from GitHub main. "
+        if args == ["update"]:
+            details += "Run the updated installer and replace managed command copies with the latest versions."
+        else:
+            details += "Apply the updated shared prompt to both agents on this machine."
+        if not confirm("Pull Chrinux updates?", details):
+            return
         git("pull", "--ff-only", "origin", "main")
         if args == ["update"]:
             subprocess.run([repo / "install.sh", "--update"], cwd=repo, check=True)

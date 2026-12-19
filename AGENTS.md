@@ -4,7 +4,7 @@ Use the current branch unless the user requests another one. Keep Bash dependenc
 
 PROMPT.md contains shareable preferences. Keep local additions, private originals, secrets, account names, machine paths and deployment details out of tracked guidance. Agent setup must preserve existing instructions outside managed blocks. Project adaptation runs from the caller's directory. Shared prompt operations run in the Chrinux checkout. Test changes with isolated home, Codex and Claude configuration directories.
 
-For menu changes, check the compact spaniel at 50×21, the full sprite at 80×27, keyboard navigation and cancellation. Exercise SSH and publishing with temporary checkouts and fake identities. Keep SSH selection local to the checkout. Publish only the reviewed file after confirmation.
+Keep option descriptions in setup.py and confirmation dialogs in terminal_ui.py. Default to No, include the consequences and show the diff before publishing. The in-app guide reads README.md. For menu changes, check the compact spaniel at 50×21, the full sprite at 80×27, keyboard navigation and cancellation. Test screenshot changes with GSETTINGS_BACKEND=keyfile and a temporary XDG_CONFIG_HOME. Exercise SSH and publishing with temporary checkouts and fake identities. Keep SSH selection local to the checkout. Publish only the reviewed file after confirmation.
 
 ## Personal Linux commands
 

@@ -12,20 +12,27 @@ cd ~/chrinux-linux-setup-cli
 ./chrinux-setup
 ~~~
 
-Chrinux opens a keyboard menu with a black-and-white pixel cocker spaniel. The portrait shows a close-up of the spaniel’s nose and long ears. A smaller version fits short terminals. Use **Up/Down** or **j/k** to move, **Enter** to choose, **Esc** to go back and **q** to quit. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome.
+Chrinux opens a keyboard menu with a chestnut pixel cocker spaniel. The portrait shows a close-up of the spaniel’s nose and long ears against a red and white blanket. A smaller version fits short terminals. Use **Up/Down** or **j/k** to move, **Home/End** to jump, **Enter** to choose, **Esc** to go back and **q** to quit. The text beside the dog explains the highlighted option. Press **?** for the offline guide from any menu. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome.
 
 | Home menu | What it does |
 | --- | --- |
-| Install or update tools | Use Space to toggle items, then Enter to run. **Commands + tldr + Nano** starts selected on new machines. |
+| Install or update tools | Use Space to toggle items, then Enter to run. With no checkmarks, Enter runs the highlighted item. **Commands + tldr + Nano** starts selected on new machines. |
 | Install shared prompt | Asks whether to apply your shared and private preferences to Codex and Claude Code across all projects. Choose **y** to install or refresh. |
 | Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Preserves external command conflicts and your overwrite setting. |
 | Agent prompts (**p**) | Edit private or shared rules, pull updates, or review and push the shared prompt. |
 | Adapt current project | Preview local guidance from the current project's build files. |
 | Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
+| Help and documentation (**?**) | Read this guide offline. Scroll with the arrows or Page Up/Down, jump between sections with [ and ], and press Esc to return. |
 | Publish shared prompt | Review and confirm a commit containing only PROMPT.md. |
 | Publish a command | Choose one changed executable in `commands/`, review its diff and confirm the push. |
 
-Command setup explicitly asks **Install or update the shared prompt for Codex and Claude Code? [y/N]**. Pressing Enter at the question skips the prompt installation. You can also highlight **Install shared prompt** on the tools checklist and press Enter directly.
+### Confirming changes
+
+Dialogs start with **No** selected. Use **Left/Right** or **Tab** to choose, then **Enter** to confirm. **y** accepts immediately. **n** and **Esc** choose No. Scroll long previews with the arrows or Page Up/Down. After an action, press Enter to return to the menu or type q and press Enter to quit.
+
+**Overwrite existing commands?** appears when you run command setup. **No** installs missing commands only. **Yes** refreshes managed commands and tldr, and gives them priority over matching aliases and functions in new shells. The separate shared prompt question controls global instructions for both agents.
+
+Before a push, review the complete diff in the dialog. Confirming creates a public commit and pushes it to main. Declining leaves the edits local.
 
 ### GitHub access and privacy
 
@@ -48,6 +55,7 @@ Optional tools start unchecked. A detected tool shows **Update**. Selecting it r
 | [RTK](https://github.com/rtk-ai/rtk) | Runs the upstream Linux installer and opens `rtk init -g` to choose agents and integrations. |
 | [Ponytail](https://github.com/dietrichgebert/ponytail) | Adds or refreshes the marketplace and plugin for each available Codex and Claude Code CLI. Review the hooks in Codex with `/hooks` and start a fresh session. |
 | [Codebase Memory MCP](https://github.com/DeusData/codebase-memory-mcp) | Runs the upstream installer with its default agent configuration and hooks. Updating can stop a running indexing daemon. |
+| Shift+Win+S screenshot | Adds **Shift+Super+S** to GNOME’s screenshot picker. Super is the Windows key. Existing shortcuts such as Print Screen stay active. An existing binding shows **Enabled**. |
 | [ast-grep](https://github.com/ast-grep/ast-grep) | Installs or upgrades `ast-grep-cli` in a dedicated Python environment and links `ast-grep` into `~/.local/bin`. |
 
 RTK and Codebase Memory MCP use the latest installation scripts downloaded from their GitHub repositories with curl. Optional binaries use `~/.local/bin`. If needed, add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file. A failed selection is reported at the end so you can retry it individually.
@@ -139,7 +147,7 @@ Press Tab after `openrepo ` or a prefix in Bash or Zsh. Search includes immediat
 If `type -a ai` shows a pre-existing tool, use the overwrite option to activate this version. Running `ai` clones the full [local-lil-helper](https://github.com/Starttech-Labs/local-lil-helper) repository at revision `f03df2d` into the suite directory. The default SSH URL requires an authorized GitHub key. For a separate work SSH identity, use your configured host alias on the first run, for example
 
 ~~~bash
-LIL_HELPER_URL=git@github-work:Starttech-Labs/local-lil-helper.git ai
+LIL_HELPER_URL=git@your-ssh-alias:Starttech-Labs/local-lil-helper.git ai
 ~~~
 
 Choose a model by number or press Enter for the first suggestion. The menu ranks up to five downloads by closeness to 15% of system RAM, with a 30% ceiling. Approximate sizes come from the curated [Qwen 3.5](https://ollama.com/library/qwen3.5), [Qwen 3](https://ollama.com/library/qwen3) and [Gemma 4](https://ollama.com/library/gemma4) lists. Actual runtime memory depends on context size and hardware.
