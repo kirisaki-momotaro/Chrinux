@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo=$(dirname "$(readlink -f "$0")")
+case ${1:-} in
+    prompt)
+        shift
+        if (( $# == 0 )); then set -- edit; fi
+        exec "$repo/setup-agents.sh" "$@" ;;
+    project) exec "$repo/setup-agents.sh" project ;;
+esac
 bash "$repo/dependencies.sh" menu
 exec python3 "$repo/setup.py" "$@"

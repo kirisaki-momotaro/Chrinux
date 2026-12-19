@@ -1,8 +1,14 @@
-# Personal Linux commands
+# Chrinux development
+
+Use the current branch unless the user requests another one. Keep Bash dependency checks in dependencies.sh and the Python menu in setup.py. Run `make test` before committing. Keep this guide and the README current. Use commit subjects like `feat: Add a command`.
+
+PROMPT.md contains shareable preferences. Keep local additions, private originals, secrets, account names, machine paths and deployment details out of tracked guidance. Agent setup must preserve existing instructions outside managed blocks. Project adaptation runs from the caller's directory. Shared prompt operations run in the Chrinux checkout. Test changes with isolated home, Codex and Claude configuration directories.
+
+## Personal Linux commands
 
 When asked to create a reusable personal Linux shell command, work in this checkout even if the request came from another project. Keep project-specific tooling in its own project. Follow explicit requests to keep a change local or skip installation or publication.
 
-1. Check the Git remote, branch, status and upstream. Use main on kirisaki-momotaro/chrinux-linux-setup-cli. Fetch and fast-forward before editing. If there are unrelated local commits or conflicting edits, isolate the work in a clean worktree based on origin/main. Preserve existing work.
+1. Check the Git remote, branch, status and upstream. Use main on kirisaki-momotaro/chrinux-linux-setup-cli. Fetch and fast-forward before editing. If there are unrelated local commits or conflicting edits, isolate the work in a detached worktree based on origin/main. Preserve existing work.
 2. Add an executable file in commands/ with a shebang. Use the existing scripts as examples. Identify every runtime dependency. Add missing executable checks and package mappings to dependencies.sh for apt, dnf and pacman so setup installs them automatically. Keep optional large downloads opt-in. Test missing and already installed dependencies with fake package managers in test.sh. Document usage and dependencies in README.md. Only change shell.sh when the command needs shell integration.
 3. Exercise the new command safely with temporary data and run bash test.sh. Review the diff for secrets, machine-specific paths and unrelated changes.
 4. Run ./install.sh from the permanent checkout. It discovers executable files and skips collisions. If updating an existing suite command, refresh only its managed copy with install -m755 commands/NAME "$HOME/.local/share/linux-custom-commands/bin/NAME". Respect unrelated existing commands. Check what a new shell resolves.

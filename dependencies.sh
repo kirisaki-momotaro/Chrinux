@@ -113,6 +113,7 @@ case "$1" in
     vscode) vscode ;;
     python-tools) python_tools ;;
     agents) require python3 git ssh ;;
+    editor) require nano ;;
     codex|claude)
         require git ssh curl tar gzip zstd jq sha256sum
         if [[ $1 == codex ]]; then

@@ -33,12 +33,33 @@ export XDG_CURRENT_DESKTOP=GNOME
 export CODEX_HOME=$sandbox/codex CLAUDE_CONFIG_DIR=$sandbox/claude
 mkdir -p "$CODEX_HOME" "$CLAUDE_CONFIG_DIR"
 echo "existing instructions" > "$CODEX_HOME/AGENTS.override.md"
+mkdir -p "$XDG_CONFIG_HOME/chrinux"
+echo "private example rule" > "$XDG_CONFIG_HOME/chrinux/preferences.md"
 ./setup-agents.sh
 ./setup-agents.sh
 grep -Fx "existing instructions" "$CODEX_HOME/AGENTS.override.md"
 for file in "$CODEX_HOME/AGENTS.override.md" "$CLAUDE_CONFIG_DIR/CLAUDE.md"; do
     [[ $(grep -Fc "$PWD/AGENTS.md" "$file") == 1 ]]
+    [[ $(grep -Fc "private example rule" "$file") == 1 ]]
+    grep -Fq 'operator mode on' "$file"
 done
+project=$sandbox/project
+git init -q "$project"
+mkdir "$project/frontend"
+touch "$project/frontend/angular.json"
+echo "existing project instructions" > "$project/AGENTS.md"
+launcher=$PWD/chrinux-setup
+(
+    cd "$project/frontend"
+    "$launcher" project <<< n
+    [[ ! -e ../CLAUDE.md ]]
+    "$launcher" project <<< y
+    "$launcher" project <<< y
+)
+grep -Fxq "existing project instructions" "$project/AGENTS.md"
+[[ $(grep -Fc 'frontend/angular.json' "$project/AGENTS.md") == 1 ]]
+grep -Fxq '@AGENTS.md' "$project/CLAUDE.md"
+if grep -Fq 'private example rule' "$project/AGENTS.md"; then exit 1; fi
 ./install.sh
 ./install.sh
 bin=$HOME/.local/share/linux-custom-commands/bin
@@ -59,6 +80,8 @@ with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return
     assert menu(screen) == {"ast-grep"}
     screen.getch.side_effect = [ord(" "), ord("q")]
     assert not menu(screen)
+    screen.getch.side_effect = [ord("p"), ord("k"), 10]
+    assert menu(screen) == "project"
 PY
 [[ ! -e $bin/myip && ! -e $bin/tldr ]]
 [[ $(wc -l < "$HOME/.bashrc") == 2 ]]

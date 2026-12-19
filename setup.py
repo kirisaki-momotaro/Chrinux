@@ -21,11 +21,19 @@ tools = {
     "ollama": ("Ollama", "Local model runtime. Pick your model later in ai."),
     "codex": ("Codex CLI", "Latest official Codex release. Asks first."),
     "claude": ("Claude Code", "Latest official Claude Code release. Asks first."),
-    "agents": ("Global agent instructions", "Use this repo from Codex and Claude Code."),
+    "agents": ("Global agent instructions", "Apply preferences to Codex and Claude Code."),
     "rtk": ("RTK", "Compress output. Choose agents in RTK setup."),
     "ponytail": ("Ponytail", "Add the plugin to installed agent CLIs."),
     "memory": ("Codebase Memory MCP", "Install local code indexing and agent hooks."),
     "ast-grep": ("ast-grep", "Search code by syntax using the ast-grep CLI."),
+}
+prompts = {
+    "edit": ("Edit private additions", "Local only. Save in Nano to refresh both agents."),
+    "--shared": ("Edit shared PROMPT.md", "Tracked by Git. Save locally before publishing."),
+    "apply": ("Apply global instructions", "Refresh both agents on this machine."),
+    "pull": ("Pull shared updates", "Fast-forward Chrinux and refresh both agents."),
+    "push": ("Review and push shared edits", "Review the shared diff and confirm publication."),
+    "project": ("Adapt current project", "Preview guidance for the current Git project."),
 }
 
 
@@ -42,7 +50,7 @@ def menu(screen):
         accent |= curses.color_pair(1)
         pink |= curses.color_pair(2)
 
-    keys = list(tools)
+    prompt_page = False
     installed = {
         "commands": (root / "bin/chrinux-setup").exists(),
         "agents": any((codex / name).is_file() and "linux-custom-commands" in (codex / name).read_text()
@@ -54,6 +62,8 @@ def menu(screen):
     selected = set() if installed["commands"] else {"commands"}
     cursor = 0
     while True:
+        options = prompts if prompt_page else tools
+        keys = list(options)
         screen.erase()
         height, width = screen.getmaxyx()
         left = max(0, (width - 62) // 2)
@@ -69,11 +79,16 @@ def menu(screen):
                 return set()
             continue
         line(0, r"    /\_/\        CHRINUX SETUP           .--.", accent)
-        line(1, r"   ( o.o )       Chris + Linux          |o_o |", pink)
-        line(2, r"    > ^ <        " + f"{len(selected)} selected" + r"             /|:_/ |", accent)
+        title = "Agent prompts" if prompt_page else "Chris + Linux"
+        line(1, f"   ( o.o )       {title}          |o_o |", pink)
+        status = "Choose one" if prompt_page else f"{len(selected)} selected"
+        line(2, f"    > ^ <        {status:23}" + r"/|:_/ |", accent)
         line(3, r"                                       (_/  \_)", pink)
         for index, tool in enumerate(keys):
-            name = tools[tool][0]
+            name = options[tool][0]
+            if prompt_page:
+                line(index + 5, f"  {name:36}", highlight if cursor == index else 0)
+                continue
             action = "Update" if installed.get(tool, shutil.which(tool)) else "Install"
             if tool == "commands" and installed[tool]:
                 action = "Add missing"
@@ -83,14 +98,19 @@ def menu(screen):
             pointer = ">" if cursor == index else " "
             line(index + 5, f"{pointer} [{mark}] {name:27} {action:12}",
                  highlight if cursor == index else 0)
-        line(17, tools[keys[cursor]][1], accent)
-        line(19, " Up/Down move   Space toggle   Enter run   q quit", pink)
+        line(17, options[keys[cursor]][1], accent)
+        line(18, " p Back to setup" if prompt_page else " p Agent prompts  (edit, sync, adapt project)", accent)
+        line(19, " Up/Down move   Enter choose   q quit" if prompt_page else
+             " Up/Down move   Space toggle   Enter run   q quit", pink)
         key = screen.getch()
         if key in (ord("q"), 27):
             return set()
-        if key in (curses.KEY_UP, ord("k"), curses.KEY_DOWN, ord("j")):
-            cursor = (cursor + (-1 if key in (curses.KEY_UP, ord("k")) else 1)) % len(tools)
-        elif key == ord(" "):
+        if key in (ord("p"), ord("P")):
+            prompt_page = not prompt_page
+            cursor = 0
+        elif key in (curses.KEY_UP, ord("k"), curses.KEY_DOWN, ord("j")):
+            cursor = (cursor + (-1 if key in (curses.KEY_UP, ord("k")) else 1)) % len(keys)
+        elif key == ord(" ") and not prompt_page:
             tool = keys[cursor]
             selected.symmetric_difference_update({tool})
             if tool == "overwrite" and tool in selected:
@@ -98,7 +118,7 @@ def menu(screen):
             if tool == "commands" and tool not in selected:
                 selected.discard("overwrite")
         elif key in (10, 13, curses.KEY_ENTER):
-            return selected
+            return keys[cursor] if prompt_page else selected
 
 
 def run(*args):
@@ -141,12 +161,15 @@ def install(tool, selected):
 
 def main():
     if len(sys.argv) > 1 or not sys.stdin.isatty() or not sys.stdout.isatty():
-        print("Run chrinux-setup in a terminal. For unattended command setup use ./install.sh [--overwrite].")
+        print("Usage: chrinux | chrinux prompt [--shared|apply|pull|push] | chrinux project")
         return 0 if sys.argv[1:] == ["--help"] else 2
     local_bin = str(prefix / "bin")
     original_path = os.environ["PATH"]
     os.environ["PATH"] = local_bin + ":" + original_path
     selected = curses.wrapper(menu)
+    if isinstance(selected, str):
+        # Preserve the caller's working directory for project detection.
+        return subprocess.call([repo / "setup-agents.sh", selected])
     if not selected:
         print("No changes selected.")
         return 0

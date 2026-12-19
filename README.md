@@ -4,7 +4,7 @@ A portable Bash and Zsh toolkit for opening projects, managing ports and files, 
 
 ## Install on a Linux machine
 
-Run as your regular user with Git and Bash installed. Use a permanent checkout so agents can find it later.
+Run as your regular user with Git and Bash installed. If you have Make, `make help` lists the setup and test shortcuts. Use a permanent checkout so agents can find it later.
 
 ~~~bash
 git clone git@github.com:kirisaki-momotaro/chrinux-linux-setup-cli.git ~/chrinux-linux-setup-cli
@@ -54,12 +54,31 @@ This adds new commands. To refresh **all** copies, including tldr, and take prec
 
 ## Global Codex and Claude Code workflow
 
-Run `./setup-agents.sh` once per machine, or again after moving the checkout. It writes a marked block containing the checkout's absolute path into both global instruction files. Existing instructions outside the block are preserved.
+Select **Global agent instructions** in Chrinux or run `./setup-agents.sh` once per machine. Repeat after moving the checkout. The installer writes a marked block containing the checkout path, the shared preferences and your private additions into both global files. It preserves text outside the block. The rules apply to new sessions in existing and future projects. Each agent loads them subject to its own settings, instruction limits and local project rules.
 
 | Agent | Global file |
 | --- | --- |
 | Codex | `~/.codex/AGENTS.md`, or an existing nonempty `AGENTS.override.md`. Respects `CODEX_HOME`. |
 | Claude Code | `~/.claude/CLAUDE.md`. Respects `CLAUDE_CONFIG_DIR`. |
+
+### Edit, sync and adapt your prompt
+
+Run **`chrinux` and press `p`** for Agent prompts. Use the arrow keys and Enter to choose one action. Press `p` again to return to setup. The prompt menu runs independently of pending installation selections.
+
+| Action | Terminal shortcut | What changes |
+| --- | --- | --- |
+| Edit private additions | `chrinux prompt` | Opens `~/.config/chrinux/preferences.md` in Nano. Respects `XDG_CONFIG_HOME`. These rules stay on this machine and are included in both agents' global instructions. |
+| Edit shared PROMPT.md | `chrinux prompt --shared` | Opens [PROMPT.md](PROMPT.md) in the Chrinux checkout. Anyone who can read the repo can see published edits. |
+| Apply global instructions | `chrinux prompt apply` | Rebuilds the managed sections after manual edits or a checkout move. |
+| Review and push shared edits | `chrinux prompt push` | Shows the diff and asks before committing only PROMPT.md and pushing to main. It stops if local and remote history differ. |
+| Pull shared updates | `chrinux prompt pull` | Fast-forwards the Chrinux checkout and reapplies preferences on this machine. Rerun setup separately to refresh installed commands. |
+| Adapt current project | `chrinux project` | Previews local guidance based on known build files in the current Git root, frontend and backend. On approval, updates marked instructions in AGENTS.md and imports them from CLAUDE.md. No project commit or push. |
+
+For example, run `chrinux prompt --shared`, add “Show the test command after each bug fix”, then press Ctrl+O, Enter and Ctrl+X. Both editors reapply the rules automatically. Restart agent sessions to load changes. Run `chrinux prompt push` to publish the shared change, then `chrinux prompt pull` on your other machines.
+
+Global preferences ask agents to inspect each project's actual layout and test commands. The optional project preview uses local filename checks and works offline. It leaves your private additions out of project files. Keep credentials and sensitive infrastructure details out of all prompts. The shared push checks for common credential patterns and personal home paths. Review the diff before confirming.
+
+### Verify the command workflow
 
 From a different project, start a new session and ask **“Where would you save a personal Linux command? Just show me the path.”** It should identify this checkout's `commands/` folder.
 
