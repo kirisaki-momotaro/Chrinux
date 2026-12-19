@@ -96,10 +96,10 @@ def tool_check(item):
         return f"{name}: {package_status(path, version)}"
     state = comparison(version, latest(name))
     if name == "Ollama":
-        state += "\n  Server " + ("responding" if output(path, "list") is not None else "unreachable")
+        state += "\n  Server: " + ("responding" if output(path, "list") is not None else "unreachable")
     if name == "Codebase Memory":
         setting = output(path, "config", "get", "auto_index")
-        state += "\n  Auto-index " + {"true": "on", "false": "off"}.get(setting, "unknown")
+        state += "\n  Auto-index: " + {"true": "on", "false": "off"}.get(setting, "unknown")
     return f"{name}: {state}"
 
 
@@ -113,7 +113,7 @@ def local_checks(shortcut):
             status = "Up to date" if expected in text else "Needs refresh" if "<!-- linux-custom-commands -->" in text else "Missing"
             yield f"{name} prompt: {status}"
     except (OSError, UnicodeError):
-        yield "Prompt check failed"
+        yield "Prompt: Check failed"
     yield "# Commands compared with this checkout"
     for source in sorted((repo / "commands").iterdir()):
         if not source.is_file() or not os.access(source, os.X_OK):

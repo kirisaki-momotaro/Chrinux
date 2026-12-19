@@ -290,7 +290,7 @@ def menu(screen):
             screen.erase()
             line(1, " Checking installations and latest versions...", accent)
             screen.refresh()
-            panel(screen, "Installation status", status_report(screenshot_status))
+            panel(screen, "Installation status", status_report(screenshot_status), status=True)
             screen.clear()
             continue
         if key in (ord("?"), ord("h")) or (

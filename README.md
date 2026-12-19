@@ -45,6 +45,8 @@ This repo is public. Review every diff and your Git author identity before publi
 
 Press **v** in any menu to check installation status. Use **[** and **]** to switch sections and **Esc** to return. Reopen to refresh. This check installs nothing.
 
+The top line counts individual checks, including service and configuration checks. **Green [+]** means OK. **Orange [!]** flags available updates, differences or results that need review. **Red [x]** marks missing tools, failed checks or unreachable services. Missing optional tools only need attention if you want to use them. The symbols also work with `NO_COLOR=1`.
+
 - Chrinux checks version commands and compares releases using public endpoints at GitHub, Microsoft, Google, npm and PyPI. The requests use fixed URLs and exclude prompts, local paths and installed version numbers. **Latest unknown** means the release could not be verified. System Nano and tldr use the local APT index where available, which can be stale.
 - **Up to date** compares versions. Ollama server connectivity and Codebase Memory auto-index are checked separately. Cached Ponytail versions do not prove the plugin is enabled. The checks do not test account sign-in or launch graphical apps.
 - Chrinux compares its commit to GitHub main, installed command files to the local checkout and both agents’ managed instructions to the current prompt. External commands take priority when they appear earlier on PATH.

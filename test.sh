@@ -141,8 +141,16 @@ with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return
         screen.getch.side_effect = [ord("v"), ord("j"), ord("j"), ord("j"), 10, ord("q")]
         assert not menu(screen)
         assert env["panel"].call_count == 2
-        env["panel"].assert_called_with(screen, "Installation status", "summary")
-    from terminal_ui import panel
+        env["panel"].assert_called_with(screen, "Installation status", "summary", status=True)
+    from terminal_ui import panel, status_rows
+    report = "# Tools\nCode: 1.0   Up to date\nBrowser: 2.0   Update available to 3.0\n  Server: unreachable\n# Settings\nPrompt: Missing\nRTK: Version unknown"
+    for width in (42, 72):
+        lines, sections, counts = status_rows(report, width)
+        assert counts == {"OK": 1, "Review": 2, "Issue": 2}
+        assert len(sections) == 2 and lines[sections[1]][2] == "heading"
+        assert all(len(label + result) <= width for label, result, _ in lines)
+        assert any(result.startswith("[!] Update") for _, result, _ in lines)
+        assert any(result == "[x] unreachable" for _, result, _ in lines)
     with patch.object(curses, "newwin") as window:
         box = window.return_value
         box.getch.side_effect = [10]
