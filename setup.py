@@ -28,6 +28,7 @@ tools = {
     "mine": (prompt_names["mine"], "Use my coding and reply preferences in Codex and Claude across projects."),
     "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
     "zsh": ("Zsh + terminal toolkit", "Update Zsh, fuzzy search, suggestions and colors. Keep your theme."),
+    "gitleaks": ("Gitleaks", "Scan staged changes for secrets before committing. No Git hooks are installed."),
     "ollama": ("Ollama", "Install Ollama locally. Use Choose ai model to set the default for ai."),
     "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
     "claude": ("Claude Code", "Install or update Claude Code using its official installer."),
@@ -35,7 +36,6 @@ tools = {
     "rtk": ("RTK", "Shorten command output for AI agents. RTK asks which agents to configure."),
     "ponytail": ("Ponytail", "Add or update the plugin that guides Codex and Claude toward simpler code."),
     "memory": ("Codebase Memory MCP", "Set up local code search and auto-index projects on first connection."),
-    "gitleaks": ("Gitleaks", "Scan staged changes for secrets before committing. No Git hooks are installed."),
     "ast-grep": ("ast-grep", "Install syntax-aware code search in a separate Python environment."),
     "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }
@@ -53,10 +53,10 @@ prompts = {
 
 
 dashboard = {
-    "tools": ("Install or update tools", "Choose tools, prompts and desktop shortcuts for this machine."),
+    "tools": ("Install or update tools", "Press U to review missing tools, updates and prompt changes together."),
     "prompts": ("Prompts", "Edit Chrinux workflow, My prompts or the ai prompt. Push separately."),
     "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
-    "status": ("Installation status", "Check local tools and compare versions online. No updates are installed."),
+    "status": ("Installation status", "See missing tools, available updates and prompt changes. Read only."),
     "ai-model": ("Choose ai model", "See installed Ollama models, download more and set the default for ai."),
     "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
     "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
@@ -313,19 +313,38 @@ def menu(screen):
                  highlight if cursor == index else style("cream"))
             if cursor != index:
                 screen.addstr(top + row, left + content_width - 13, action, style("mint" if checked else "peach"))
-        line(footer, " p Prompts   s SSH key   v Status   ? Help" if options is dashboard else " Esc Back to home   v Status   ? Help", accent)
+        line(footer, " p Prompts   s SSH key   v Status   ? Help" if options is dashboard else
+             " u Install missing + updates  v Status  Esc Back" if checklist else " Esc Back to home   v Status   ? Help", accent)
         line(footer + 1, " Up/Down move   Enter choose   q quit" if not checklist else
              " Up/Down move   Space toggle   Enter run   q quit", lilac)
         key = screen.getch()
         if key == ord("q") or (key == 27 and options is dashboard):
             return set()
-        if key in (ord("v"), ord("V")) or (
+        batch = (checklist or options is dashboard) and key in (ord("u"), ord("U"))
+        if batch or key in (ord("v"), ord("V")) or (
             key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "status"
         ):
             screen.erase()
             line(1, " Checking installations and latest versions...", accent)
             screen.refresh()
-            panel(screen, "Installation status", status_report(screenshot_status), status=True)
+            report, plan = status_report(screenshot_status)
+            screen.erase()
+            screen.refresh()
+            if not batch:
+                panel(screen, "Installation status", report, status=True)
+            elif not plan:
+                panel(screen, "No automatic updates", "No missing tools or confirmed updates found. Press V to review unknown versions and other checks.")
+            else:
+                # The scan is independent of manual selections and never enables optional prompts.
+                details = ["Includes optional software. Installers may change settings and require sudo."]
+                if "commands" in plan:
+                    details.append("Refresh the managed command bundle and tldr. Keep external commands.")
+                if "apply-ai" in plan:
+                    details.append("Replacing the ai prompt requires separate confirmation.")
+                for reasons in plan.values():
+                    details.extend("- " + reason for reason in reasons)
+                if panel(screen, "Install and update", "\n".join(details), confirm=True):
+                    return set(plan) | {"batch"} | (initial_prompts if "configure" in plan else set())
             screen.clear()
             continue
         if key in (ord("?"), ord("h")) or (
@@ -459,19 +478,29 @@ def run_selection(selected, local_bin, original_path):
         # Preserve the caller's working directory for project detection.
         return subprocess.call([repo / "setup-agents.sh", selected])
     failures = []
+    for package in sorted(selected & {"nano", "tldr", "tldr-hs"}):
+        try:
+            run("bash", "dependencies.sh", package)
+        except (OSError, subprocess.CalledProcessError):
+            failures.append(package)
     for tool, (name, _) in tools.items():
         if tool in prompt_names or tool not in selected:
             continue
-        if tool in {"vscode", "chrome", "codex", "claude", "ollama", "rtk", "memory", "gitleaks", "ponytail", "ast-grep"}:
+        if "batch" not in selected and tool in {"vscode", "chrome", "codex", "claude", "ollama", "rtk", "memory", "gitleaks", "ponytail", "ast-grep"}:
             if not confirm(f"Install or update {name}?", tools[tool][1] + " This can replace the installed version and change local configuration."):
                 continue
         print(f"\n> {name}", flush=True)
         try:
-            install(tool)
+            if tool == "commands" and "batch" in selected:
+                run(repo / "install.sh", "--update")
+            else:
+                install(tool)
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             failures.append(name)
             print(f"Failed to set up {name} — {error}", file=sys.stderr)
-    if "commands" in selected and tools["commands"][0] not in failures and (root / "bin/ai").is_file():
+    if "apply-ai" in selected and subprocess.call([repo / "setup-agents.sh", "apply-ai"]):
+        failures.append("ai prompt")
+    if "batch" not in selected and "commands" in selected and tools["commands"][0] not in failures and (root / "bin/ai").is_file():
         if confirm("Choose the ai model?", "List installed Ollama models and select a default for ai. No keeps your current setting. You can also choose later from the home menu."):
             if subprocess.call([repo / "commands/ai", "--choose-model"]):
                 failures.append("Choose ai model")

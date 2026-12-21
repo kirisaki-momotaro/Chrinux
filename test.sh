@@ -197,7 +197,7 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     assert menu(screen) == settings | {"screenshot"}
     screen.getch.side_effect = [10, ord("k"), ord("k"), ord(" "), 10]
     assert menu(screen) == settings | {"ast-grep"}
-    screen.getch.side_effect = [10] + [ord("k")] * 3 + [ord(" "), 10]
+    screen.getch.side_effect = [10] + [ord("j")] * 5 + [ord(" "), 10]
     assert menu(screen) == settings | {"gitleaks"}
     screen.getch.side_effect = [ord(" "), ord("q")]
     assert not menu(screen)
@@ -217,11 +217,22 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     assert menu(screen) == "ai-model"
     assert not set(ui["dashboard"]).intersection(ui["prompts"])
     assert "edit" not in ui["prompts"] and "agents" not in ui["tools"]
-    with patch.dict(menu.__globals__, status_report=Mock(return_value="summary"), panel=Mock()) as env:
+    with patch.dict(menu.__globals__, status_report=Mock(return_value=("summary", {})), panel=Mock()) as env:
         screen.getch.side_effect = [ord("v"), ord("j"), ord("j"), ord("j"), 10, ord("q")]
         assert not menu(screen)
         assert env["panel"].call_count == 2
         env["panel"].assert_called_with(screen, "Installation status", "summary", status=True)
+        screen.getch.side_effect = [10, ord("u"), ord("q")]
+        assert not menu(screen)
+        env["status_report"].return_value = ("summary", {"gitleaks": ["Gitleaks: Missing"], "configure": ["Claude prompt: Needs refresh"]})
+        for accept in (False, True):
+            env["panel"].return_value = accept
+            screen.getch.side_effect = [10, ord("U"), ord("q")]
+            assert menu(screen) == (settings | {"batch", "gitleaks"} if accept else set())
+            assert "Gitleaks: Missing" in env["panel"].call_args.args[2]
+            assert env["panel"].call_args.kwargs["confirm"]
+        screen.getch.side_effect = [ord("u")]
+        assert menu(screen) == settings | {"batch", "gitleaks"}
     from terminal_ui import model_picker, panel, status_rows
     for size in ((12, 40), (24, 80)):
         screen.getmaxyx.return_value = size
@@ -261,6 +272,8 @@ import tool_status as status
 assert "Update available" in status.comparison("1.9", "1.10")
 assert "Ahead" in status.comparison("1.10", "1.9")
 assert "Latest unknown" in status.comparison("1.10", None)
+with patch.object(status.shutil, "which", return_value=True), patch.object(status, "output", side_effect=["nano: /bin/nano", "Installed: 1.0  Candidate: 2.0", ""]):
+    assert "Update available to 2.0 (APT nano)" in status.package_status("/bin/nano", "1.0")
 with patch.object(status, "urlopen", side_effect=TimeoutError):
     assert status.latest("Ollama") is None
 with patch.object(status.shutil, "which", return_value=None):
@@ -272,11 +285,36 @@ with patch.object(status, "latest", return_value="1.2.3"), patch.object(status, 
 with patch.object(status.shutil, "which", return_value="gitleaks"), patch.object(status, "latest", return_value="1.2.3"), patch.object(status, "output", return_value="1.2.3") as run:
     assert "Up to date" in status.tool_check(("Gitleaks", "gitleaks"))
     assert run.call_args.args[-1] == "version"
-checks = list(status.local_checks("Enabled"))
+checks = list(status.prompt_checks())
 assert "Codex prompt: Up to date" in checks and "Claude prompt: Up to date" in checks
 assert "private example rule" not in str(checks)
 status.instruction_files()[1].write_text("<!-- linux-custom-commands -->")
-assert "Claude prompt: Needs refresh" in list(status.local_checks("Enabled"))
+assert "Claude prompt: Needs refresh" in list(status.prompt_checks())
+
+# Unknown versions and a stopped service must not trigger reinstallations.
+def fake_check(item):
+    name, command = item
+    return {"Nano": "Nano: 1.0   Update available to 2.0 (APT nano)",
+            "Gitleaks": "Gitleaks: Missing", "VS Code": "VS Code: 1.0   Update available to 2.0",
+            "Ollama": "Ollama: 1.0   Up to date\n  Server: unreachable"}.get(name, name + ": Latest unknown")
+
+with patch.object(status, "tool_check", side_effect=fake_check), patch.object(status, "latest", return_value=None):
+    report, plan = status.status_report("Disabled")
+    assert report.index("Claude prompt: Needs refresh") < report.index("Gitleaks: Missing") < report.index("VS Code: 1.0")
+    assert {"gitleaks", "vscode", "configure", "nano"} <= plan.keys()
+    assert not {"ollama", "claude", "codex", "screenshot", "apply-ai"} & plan.keys()
+    assert "private example rule" not in report
+    for width in (42, 72):
+        lines, _, counts = status_rows(report, width)
+        assert all(len(label + result) <= width for label, result, _ in lines)
+        assert any("Gitleaks" in label for label, _, _ in lines[:12])
+
+with patch.dict(ui["run_selection"].__globals__, install=Mock(), run=Mock(), confirm=Mock()) as env, patch("subprocess.call", return_value=0) as call:
+    assert ui["run_selection"]({"batch", "commands", "gitleaks", "configure", "workflow"}, "/bin", "/bin") == 0
+    env["install"].assert_called_once_with("gitleaks")
+    env["run"].assert_called_once_with(ui["repo"] / "install.sh", "--update")
+    env["confirm"].assert_not_called()
+    call.assert_called_once_with([ui["repo"] / "setup-agents.sh", "configure", "workflow"])
 
 publish = runpy.run_path("agent_prompt.py")["publish"]
 candidate = Path(os.environ["HOME"]) / "example"
@@ -359,7 +397,9 @@ STUB
     grep -Fq 'custom:2b' "$config"
     [[ $(grep -c '^AI_MODEL=' "$config") == 1 ]]
     [[ $(<"$XDG_CONFIG_HOME/ai/prompts") == 'local prompt' ]]
+    [[ $(ai --prompt-status) == "Differs from checkout" ]]
     chrinux prompt apply-ai <<< y
+    [[ $(ai --prompt-status) == "Up to date" ]]
     grep -Fxq 'local prompt' "$XDG_CONFIG_HOME"/ai/prompts.backup-*
     (
         source "$XDG_CONFIG_HOME/ai/prompts"

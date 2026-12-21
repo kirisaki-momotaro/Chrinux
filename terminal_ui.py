@@ -19,7 +19,8 @@ def status_rows(text, width):
     for row in text.splitlines():
         if row.startswith("#"):
             sections.append(len(lines))
-            lines.append(("", f"{row[2:]} ".ljust(width, "-"), "heading"))
+            for part in textwrap.wrap(row[2:], width):
+                lines.append(("", (part + " ")[:width].ljust(width, "-"), "heading"))
             continue
         name, _, detail = row.partition(": ")
         version, gap, result = detail.partition("   ")
@@ -32,9 +33,11 @@ def status_rows(text, width):
         else:
             kind, mark = "Review", "!"
         counts[kind] += 1
-        # Narrow terminals put the result below the name and version.
+        # Fit short checks on one line even in a narrow terminal.
         label = f"{name:<16} {version:<16} "
-        if width < 60 or len(label) + 10 > width:
+        if width < 60:
+            label = f"{name} {version}".rstrip() + "  "
+        if len(label) + 10 > width:
             for part in textwrap.wrap(f"{name}  {version}", width):
                 lines.append((part, "", kind))
             label = "  "

@@ -16,7 +16,7 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 
 | Home menu | What it does |
 | --- | --- |
-| Install or update tools | Use Space to toggle tools and prompts, then Enter to apply. **Commands + tldr + Nano** and **Chrinux workflow** start checked on new machines. |
+| Install or update tools | Press **U** to review and install missing tools and updates together. For manual selection, use Space to toggle tools and prompts, then Enter to apply. **Commands + tldr + Nano** and **Chrinux workflow** start checked on new machines. |
 | Prompts (**p**) | Edit any of the three prompt templates in Nano, pull updates, review a publication or adapt the current project. |
 | Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Preserves external command conflicts and your overwrite setting. |
 | Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
@@ -44,6 +44,10 @@ This repo is public. Review every diff and your Git author identity before publi
 ### Optional tools
 
 Press **v** in any menu to check installation status. Use **[** and **]** to switch sections and **Esc** to return. Reopen to refresh. This check installs nothing.
+
+The report starts with Codex, Claude and ai prompts, then lists missing tools and available updates before other installed versions. **Needs refresh** means the enabled agent instructions differ from this checkout. The ai prompt can differ because of local edits. No prompt text is shown.
+
+From the home menu or **Install or update tools**, press **U** to run a fresh check and review one batch. This uses the scan independently of manual checkboxes. Press **Y** to proceed or **Esc** to cancel. It includes missing optional software, available updates, the Zsh toolkit, managed commands and enabled prompt repairs. Shell setup and ai prompt replacement have separate confirmations. A command refresh updates the managed bundle including tldr and preserves external commands. Use **Update Chrinux** separately to pull a new checkout. Unknown releases, service failures, desktop preferences and disabled prompts never trigger new installs on their own.
 
 The top line counts individual checks, including service and configuration checks. **Green [+]** means OK. **Orange [!]** flags available updates, differences or results that need review. **Red [x]** marks missing tools, failed checks or unreachable services. Missing optional tools only need attention if you want to use them. The symbols also work with `NO_COLOR=1`.
 

@@ -194,6 +194,7 @@ case "$1" in
     ai) require git ssh curl jq ;;
     agents) require python3 git ssh ;;
     editor) require nano ;;
+    nano|tldr|tldr-hs) packages "$1" ;;
     codex|claude)
         require git ssh curl tar gzip zstd jq sha256sum
         if [[ $1 == codex ]]; then

@@ -52,7 +52,7 @@ def ensure_helper():
         apply_prompt()
 
 
-def apply_prompt():
+def prompt_body():
     """Quote each Markdown section as data because the helper sources a shell file."""
     keys = {"Default": "PROMPT_DEFAULT", "Verbose": "PROMPT_DEFAULT_VERBOSE",
             "Command": "PROMPT_CMD", "Explain": "PROMPT_EXPLAIN"}
@@ -61,7 +61,11 @@ def apply_prompt():
     if (parts[0].strip() or len(parts) != 9 or sections.keys() != keys.keys()
             or any(not value.strip() for value in sections.values())):
         sys.exit("Keep four nonempty headings in AI_PROMPT.md: Default, Verbose, Command, Explain.")
-    body = "".join(f"{key}={shlex.quote(sections[name].strip())}\n" for name, key in keys.items())
+    return "".join(f"{key}={shlex.quote(sections[name].strip())}\n" for name, key in keys.items())
+
+
+def apply_prompt():
+    body = prompt_body()
     config_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     if prompts.is_symlink():
         sys.exit("Review the linked ai prompts file before replacing it.")
@@ -207,6 +211,13 @@ def choose(current, installed):
 
 
 def main(args):
+    if args == ["--prompt-status"]:
+        # Compare as text. Never execute a local prompt during a status check.
+        if not prompts.exists():
+            print("Missing")
+        else:
+            print("Up to date" if prompts.read_text() == prompt_body() else "Differs from checkout")
+        return
     if args in (["--init-prompt"], ["--apply-prompt"]):
         if not prompts.exists() or args == ["--apply-prompt"]:
             apply_prompt()

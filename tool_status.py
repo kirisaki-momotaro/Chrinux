@@ -78,6 +78,10 @@ def package_status(path, version):
             if match and "(none)" not in match.groups():
                 if match[1] == match[2]:
                     return f"{version}   Up to date (APT cache)"
+                # A pinned APT candidate can be older than the installed package.
+                if output("dpkg", "--compare-versions", match[1], "lt", match[2]) is not None:
+                    package = owner.partition(":")[0]
+                    return f"{version}   Update available to {match[2]} (APT {package})"
                 return f"{version}   APT candidate {match[2]}"
     return f"{version}   Check package manager"
 
@@ -105,6 +109,27 @@ def tool_check(item):
     return f"{name}: {state}"
 
 
+def prompt_checks():
+    """Compare installed prompts with this checkout without displaying private text."""
+    try:
+        enabled = prompt_choices()
+        yield "# Prompts: " + (", ".join(name for key, name in prompt_names.items() if key in enabled) or "Off")
+        expected = "<!-- linux-custom-commands -->\n" + instruction_body(enabled) + "\n<!-- /linux-custom-commands -->"
+        for name, file in zip(("Codex", "Claude"), instruction_files()):
+            text = file.read_text() if file.is_file() else ""
+            if not enabled:
+                if "<!-- linux-custom-commands -->" not in text:
+                    continue
+                status = "Needs refresh"
+            else:
+                status = "Up to date" if expected in text else "Needs refresh" if "<!-- linux-custom-commands -->" in text else "Missing"
+            yield f"{name} prompt: {status}"
+    except (OSError, UnicodeError, SystemExit):
+        yield "Prompt: Check failed"
+    ai = output(str(repo / "commands/ai"), "--prompt-status")
+    yield "ai prompt: " + (ai if ai in ("Missing", "Up to date", "Differs from checkout") else "Check failed")
+
+
 def local_checks(shortcut):
     yield "# Zsh"
     shell = pwd.getpwuid(os.getuid()).pw_shell
@@ -123,21 +148,9 @@ def local_checks(shortcut):
         yield "Toolkit: Not configured"
     yield "# Settings"
     yield "Shift+Win+S: " + ("Disabled" if shortcut == "Enable" else shortcut)
-    try:
-        enabled = prompt_choices()
-        yield "# Prompts: " + (", ".join(name for key, name in prompt_names.items() if key in enabled) or "Off")
-        expected = "<!-- linux-custom-commands -->\n" + instruction_body(enabled) + "\n<!-- /linux-custom-commands -->"
-        for name, file in zip(("Codex", "Claude"), instruction_files()):
-            text = file.read_text() if file.is_file() else ""
-            if not enabled:
-                if "<!-- linux-custom-commands -->" not in text:
-                    continue
-                status = "Needs refresh"
-            else:
-                status = "Up to date" if expected in text else "Needs refresh" if "<!-- linux-custom-commands -->" in text else "Missing"
-            yield f"{name} prompt: {status}"
-    except (OSError, UnicodeError):
-        yield "Prompt: Check failed"
+
+
+def command_checks():
     yield "# Commands compared with this checkout"
     for source in sorted((repo / "commands").iterdir()):
         if not source.is_file() or not os.access(source, os.X_OK):
@@ -161,11 +174,13 @@ def local_checks(shortcut):
 
 
 def status_report(shortcut):
+    """Return display text and the installer keys supported by this scan."""
     commands = {
+        "Gitleaks": "gitleaks",
         "Ollama": "ollama", "Codebase Memory": "codebase-memory-mcp",
         "VS Code": "code", "Chrome": "google-chrome-stable" if shutil.which("google-chrome-stable") else "google-chrome",
         "Codex": "codex", "Claude Code": "claude", "RTK": "rtk", "ast-grep": "ast-grep",
-        "Gitleaks": "gitleaks", "Nano": "nano", "tldr": "tldr",
+        "Nano": "nano", "tldr": "tldr",
     }
     # Only open network connections on request. Check independent publishers in parallel.
     with ThreadPoolExecutor(max_workers=12) as pool:
@@ -175,10 +190,49 @@ def status_report(shortcut):
     head = output("git", "rev-parse", "HEAD")
     upstream = remote.result()
     state = "Unknown" if not head or not upstream else "Up to date" if head == upstream else "Differs from GitHub main"
-    lines = ["# Installed versions", "Chrinux commit: " + state, *rows, "# Ponytail cache"]
+    # Keep each tool with its service details. A stopped service is not an update.
+    missing, updates, current = [], [], []
+    plan = {}
+    for (name, command), row in zip(commands.items(), rows):
+        first = row.splitlines()[0]
+        if first.endswith(": Missing"):
+            missing.append(row)
+        elif "   Update available to " in first:
+            updates.append(row)
+        else:
+            current.append(row)
+            continue
+        key = {"VS Code": "vscode", "Chrome": "chrome", "Codebase Memory": "memory",
+               "Nano": "commands", "tldr": "commands"}.get(name, command)
+        apt = re.search(r"\(APT (nano|tldr|tldr-hs)\)$", first)
+        plan.setdefault(apt[1] if apt else key, []).append(first)
+
+    prompts = list(prompt_checks())
+    for row in prompts:
+        if row.endswith((": Missing", ": Needs refresh", ": Differs from checkout")):
+            key = "apply-ai" if row.startswith("ai prompt:") else "configure"
+            plan.setdefault(key, []).append(row)
+    lines = prompts
+    if missing:
+        lines.extend(["# Missing tools", *missing])
+    if updates:
+        lines.extend(["# Updates available", *updates])
+    lines.extend(["# Installed versions", *current, "Chrinux commit: " + state, "# Ponytail cache"])
     for name, file in zip(("Codex", "Claude"), instruction_files()):
         cache = file.parent / "plugins/cache/ponytail/ponytail"
         versions = [d.name for d in cache.glob("*") if d.is_dir() and re.fullmatch(r"\d+(?:\.\d+)+", d.name)]
         state = comparison(versions[0], plugin.result()) if len(versions) == 1 else "Multiple versions" if versions else "Missing"
+        if state == "Missing" or "   Update available to " in state:
+            plan.setdefault("ponytail", []).append(f"Ponytail for {name}: {state}")
         lines.append(f"{name}: {state}")
-    return "\n".join([*lines, *local_checks(shortcut)])
+    settings = list(local_checks(shortcut))
+    for row in settings:
+        if row.endswith((": Missing", ": Not configured")):
+            plan.setdefault("zsh", []).append("Zsh " + row)
+    scripts = list(command_checks())
+    if not (root / "bin/chrinux-setup").is_file():
+        scripts.insert(1, "chrinux-setup: Missing")
+    for row in scripts:
+        if row.endswith((": Missing", ": Differs from checkout", ": Not executable")):
+            plan.setdefault("commands", []).append(row)
+    return "\n".join([*lines, *settings, *scripts]), plan
