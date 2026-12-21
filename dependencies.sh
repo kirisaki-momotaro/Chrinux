@@ -150,7 +150,34 @@ vscode() (
     code --version
 )
 
+# Verify the release archive before replacing the user's working scanner.
+gitleaks_install() (
+    require curl jq tar gzip sha256sum git
+    case "$(uname -m)" in
+        x86_64) arch=x64 ;;
+        aarch64) arch=arm64 ;;
+        armv7l) arch=armv7 ;;
+        armv6l) arch=armv6 ;;
+        i?86) arch=x32 ;;
+        *) echo "Unsupported Gitleaks architecture" >&2; exit 1 ;;
+    esac
+    bin=$HOME/.local/bin
+    mkdir -p "$bin"
+    temp=$(mktemp -d "$bin/.gitleaks.XXXXXX")
+    trap 'rm -rf "$temp"' EXIT
+    cd "$temp"
+    curl -fsSL https://api.github.com/repos/gitleaks/gitleaks/releases/latest -o release.json
+    asset=$(jq -ce --arg suffix "_linux_$arch.tar.gz" '.assets[] | select(.name | endswith($suffix))' release.json)
+    digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' <<< "$asset")
+    curl -fsSL "$(jq -er .browser_download_url <<< "$asset")" -o release.tar.gz
+    echo "${digest#sha256:}  release.tar.gz" | sha256sum -c -
+    tar -xzf release.tar.gz gitleaks
+    ./gitleaks version
+    mv -fT gitleaks "$bin/gitleaks"
+)
+
 case "$1" in
+    gitleaks) gitleaks_install ;;
     menu)
         require python3
         python3 -c 'import curses' ;;

@@ -7,6 +7,7 @@ Keep local-only commands outside the checkout and project-specific tools in thei
 For approved Chrinux additions, read `{{CHRINUX_REPO}}/AGENTS.md` and follow it in `{{CHRINUX_REPO}}`.
 Test and install the command. Commit and push only if I approved publication.
 
+Before each commit, run `gitleaks git --pre-commit --redact --staged` at the repository root when installed. Stop on findings or scan errors. If missing, report that and review manually.
 Always check for private information before adding files, committing or pushing.
 Review new files, diffs, outgoing commits and author metadata for credentials, personal
 details, private paths and infrastructure. If unsure, stop and flag the location

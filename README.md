@@ -65,6 +65,7 @@ Optional tools start unchecked. **Detected** means Chrinux found the tool on thi
 | [Ponytail](https://github.com/dietrichgebert/ponytail) | Adds or refreshes the marketplace and plugin for each available Codex and Claude Code CLI. Review the hooks in Codex with `/hooks` and start a fresh session. |
 | [Codebase Memory MCP](https://github.com/DeusData/codebase-memory-mcp) | Each install or update enables automatic indexing on first connection to a project. Updates can stop the indexing daemon. To opt out afterward, run `codebase-memory-mcp config set auto_index false`. |
 | Shift+Win+S screenshot | Adds **Shift+Super+S** to GNOME’s screenshot picker. Super is the Windows key. Existing shortcuts such as Print Screen stay active. An existing binding shows **Enabled**. |
+| [Gitleaks](https://github.com/gitleaks/gitleaks) | Select it in setup or accept the optional prompt during interactive `make install`. Chrinux checks the Linux archive against GitHub’s SHA-256 digest before installing to `~/.local/bin/gitleaks`. Run `gitleaks git --pre-commit --redact --staged` before committing. No hooks are installed. |
 | [ast-grep](https://github.com/ast-grep/ast-grep) | Installs or upgrades `ast-grep-cli` in a dedicated Python environment and links `ast-grep` into `~/.local/bin`. |
 
 RTK and Codebase Memory MCP use the latest installation scripts downloaded from their GitHub repositories with curl. Optional binaries use `~/.local/bin`. If needed, add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file. A failed selection is reported at the end so you can retry it individually.
@@ -113,6 +114,7 @@ Open **Install or update tools**. Choose each prompt independently with Space an
 
 - **Chrinux workflow** starts on. It tells agents where the checkout is, how to test and update the command repository, and when to ask permission and check privacy. It never grants automatic publishing permission.
 - **My prompts** starts off. It adds your coding and communication preferences from PROMPT.md plus machine-only additions. It works independently of the Chrinux workflow.
+  Agents review sensitive information before staging, committing and pushing in every repository. They also scan staged changes with [Gitleaks](https://github.com/gitleaks/gitleaks#pre-commit) when installed. Automatic checks for manual commits require a separate Git hook.
 
 Chrinux remembers both settings in `~/.config/chrinux/enabled-prompts` (respects `XDG_CONFIG_HOME`). Older combined installations keep both enabled. Turning off an installed prompt asks for confirmation and preserves the templates and unrelated instructions. Run `chrinux prompt apply` to refresh the current selection after moving the checkout. Agents may also apply project rules and instruction limits.
 

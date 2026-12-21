@@ -8,6 +8,10 @@ Keep option descriptions in setup.py and confirmation dialogs in terminal_ui.py.
 
 AI_PROMPT.md holds portable text for the four ai modes. Never copy a local prompt file, model choice, helper or backup into Git. Quote prompt text as literal data for the shell helper. Keep publishing separate from local edits and installation. Test model switching, cancellation and failed downloads with a stub Ollama and isolated XDG_CONFIG_HOME. Verify Esc and arrow keys in both menus and dialogs. Test the model picker from Chrinux and installed ai, including its noninteractive fallback. Keep terminal_ui.py installed next to dependencies.sh.
 
+Run `gitleaks git --pre-commit --redact --staged` before committing when installed. Test installer failures with a fake release and preserve the existing binary on checksum mismatch.
+
+Keep the cross-project privacy checks in PROMPT.md independent of WORKFLOW.md. Verify them with only My prompts enabled.
+
 Keep prompt actions in one menu each. Preserve the private preferences file when changing the UI. Add read-only checks in tool_status.py for new tools, with fixed public release URLs and offline tests. Never display raw agent instructions or subprocess errors in the report. Keep version comparisons separate from service health. When adding results, check the status_rows markers and counts in terminal_ui.py at narrow and wide sizes, including NO_COLOR.
 
 Keep Zsh optional. Test setup-zsh.sh and terminal.zsh with a temporary HOME and ZDOTDIR. Never use live package managers or chsh in tests. Verify repeated updates, failed staging, alias and theme preservation, and both outcomes of the separate login-shell question. Never track startup files, command history or backups.

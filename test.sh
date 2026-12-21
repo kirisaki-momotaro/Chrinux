@@ -5,6 +5,31 @@ sandbox=$(mktemp -d)
 trap 'rm -rf "$sandbox"' EXIT
 export HOME=$sandbox ZDOTDIR=$sandbox XDG_CONFIG_HOME=$sandbox/.config
 (
+    # Simulate GitHub offline, then reject a damaged update.
+    mkdir "$sandbox/release"
+    cd "$sandbox/release"
+    printf '#!/bin/sh\ntest "$1" = version\n' > gitleaks
+    chmod +x gitleaks
+    tar -czf archive gitleaks
+    printf '#!/bin/sh\necho aarch64\n' > uname
+    cat > curl <<'EOF'
+#!/bin/bash
+if [[ $2 == https://api.github.com/repos/gitleaks/gitleaks/releases/latest ]]; then
+    echo '{"assets":[{"name":"example_linux_arm64.tar.gz","digest":"sha256:'"$digest"'","browser_download_url":"fixture"}]}' > "$4"
+else
+    test "$2" = fixture && cp "$HOME/release/archive" "$4"
+fi
+EOF
+    chmod +x curl uname
+    export PATH="$PWD:$PATH"
+    export digest=$(sha256sum archive | cut -d' ' -f1)
+    bash "$OLDPWD/dependencies.sh" gitleaks
+    cmp gitleaks "$HOME/.local/bin/gitleaks"
+    echo damaged >> archive
+    if bash "$OLDPWD/dependencies.sh" gitleaks 2>/dev/null; then exit 1; fi
+    cmp gitleaks "$HOME/.local/bin/gitleaks"
+)
+(
     # Keep browser tests isolated from the host package managers.
     mkdir "$sandbox/browser"
     for tool in mktemp rm; do
@@ -172,6 +197,8 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     assert menu(screen) == settings | {"screenshot"}
     screen.getch.side_effect = [10, ord("k"), ord("k"), ord(" "), 10]
     assert menu(screen) == settings | {"ast-grep"}
+    screen.getch.side_effect = [10] + [ord("k")] * 3 + [ord(" "), 10]
+    assert menu(screen) == settings | {"gitleaks"}
     screen.getch.side_effect = [ord(" "), ord("q")]
     assert not menu(screen)
     screen.getch.side_effect = [ord("p"), ord("k"), 10]
@@ -242,6 +269,9 @@ with patch.object(status, "latest", return_value="1.2.3"), patch.object(status, 
     assert "failed" in status.tool_check(("Ollama", "ollama"))
     check = status.tool_check(("Ollama", "ollama"))
     assert "Up to date" in check and "unreachable" in check
+with patch.object(status.shutil, "which", return_value="gitleaks"), patch.object(status, "latest", return_value="1.2.3"), patch.object(status, "output", return_value="1.2.3") as run:
+    assert "Up to date" in status.tool_check(("Gitleaks", "gitleaks"))
+    assert run.call_args.args[-1] == "version"
 checks = list(status.local_checks("Enabled"))
 assert "Codex prompt: Up to date" in checks and "Claude prompt: Up to date" in checks
 assert "private example rule" not in str(checks)

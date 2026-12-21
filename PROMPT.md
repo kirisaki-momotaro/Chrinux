@@ -21,6 +21,10 @@ dont span new branches unless promted to
 
 production access is always read only except asked otherwise
 
+In every repository, review new files before staging. Immediately before each commit, check the exact staged changes, commit message and author details for passwords, API keys, tokens, private keys, connection strings, personal data and private infrastructure. Repeat the check if anything changes. Before pushing, review every outgoing commit, including changes later removed.
+
+When Gitleaks is available, also run `gitleaks git --pre-commit --redact --staged` from the repository root before committing. If unavailable, say so and complete the manual review. Stop on a possible leak or scan error. Report only the location and issue type, never the sensitive value. Never bypass secret checks.
+
 Github commits are done like the following : feat/chore/fix etc: Capital first letter imperative-style
 
 make sure to make documentation that is specifically made for AI agents and make sure that any change made you also update the documentation. also make comments but have the comments be human readable and easy to understand.include signposts and human intent.

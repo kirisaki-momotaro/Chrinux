@@ -15,6 +15,11 @@ mkdir -p "$bin"
 bash dependencies.sh commands
 install -m644 dependencies.sh terminal_ui.py "$root/"
 ln -sfnT "$PWD/AI_PROMPT.md" "$root/AI_PROMPT.md"
+if [[ -t 0 && ${CHRINUX_MENU:-} != yes ]] && ! command -v gitleaks >/dev/null; then
+    if read -rp "Install Gitleaks to scan for secrets before commits? [y/N] " answer && [[ $answer == [Yy] ]]; then
+        bash dependencies.sh gitleaks
+    fi
+fi
 if ! command -v code >/dev/null && [[ -t 0 && ${CHRINUX_MENU:-} != yes ]]; then
     if read -rp "Install the latest stable VS Code for openrepo? [y/N] " answer && [[ $answer == [Yy] ]]; then
         bash dependencies.sh vscode

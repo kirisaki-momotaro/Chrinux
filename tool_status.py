@@ -25,6 +25,7 @@ sources = {
     "tldr": ("https://pypi.org/pypi/tldr/json", "info", "version"),
     "Ollama": (github + "ollama/ollama/releases/latest", "tag_name"),
     "RTK": (github + "rtk-ai/rtk/releases/latest", "tag_name"),
+    "Gitleaks": (github + "gitleaks/gitleaks/releases/latest", "tag_name"),
     "Codebase Memory": (github + "DeusData/codebase-memory-mcp/releases/latest", "tag_name"),
     "Ponytail": (github + "DietrichGebert/ponytail/releases/latest", "tag_name"),
     "Chrinux": (github + "kirisaki-momotaro/chrinux-linux-setup-cli/commits/main", "sha"),
@@ -86,7 +87,7 @@ def tool_check(item):
     path = shutil.which(command)
     if not path:
         return f"{name}: Missing"
-    result = output(path, "--version")
+    result = output(path, "version" if command == "gitleaks" else "--version")
     if result is None:
         return f"{name}: Version check failed"
     match = re.search(r"\b\d+(?:\.\d+)+\b", result)
@@ -164,7 +165,7 @@ def status_report(shortcut):
         "Ollama": "ollama", "Codebase Memory": "codebase-memory-mcp",
         "VS Code": "code", "Chrome": "google-chrome-stable" if shutil.which("google-chrome-stable") else "google-chrome",
         "Codex": "codex", "Claude Code": "claude", "RTK": "rtk", "ast-grep": "ast-grep",
-        "Nano": "nano", "tldr": "tldr",
+        "Gitleaks": "gitleaks", "Nano": "nano", "tldr": "tldr",
     }
     # Only open network connections on request. Check independent publishers in parallel.
     with ThreadPoolExecutor(max_workers=12) as pool:
