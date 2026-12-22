@@ -10,6 +10,10 @@ AI_PROMPT.md holds portable text for the four ai modes. Never copy a local promp
 
 Run `gitleaks git --pre-commit --redact --staged` before committing when installed. Test installer failures with a fake release and preserve the existing binary on checksum mismatch.
 
+Keep the Security checklist independent of tools and prompts. Test OSV-Scanner and Gitleaks with fake GitHub releases and Semgrep with stub uv. V and U share scanner checks. Only explicit confirmation in Security may enable the agent rules. Keep the read-only review in security-checks/SKILL.md. Pin and verify upstream archives in security.py, strip permission grants and preserve personal skills and unrelated instructions. In isolated agent homes, test repeat installs, damaged downloads and disabling only the chrinux-security block. Never run scans on a user's project during setup.
+
+Validate both agents' markers before installing. Keep personal skills separate between agents, repair incomplete managed releases and preserve external scanner installations. Test all three cases offline.
+
 Keep the cross-project privacy checks in PROMPT.md independent of WORKFLOW.md. Verify them with only My prompts enabled.
 
 Keep prompt actions in one menu each. Preserve the private preferences file when changing the UI. Add read-only checks in tool_status.py for new tools, with fixed public release URLs and offline tests. Never display raw agent instructions or subprocess errors in the report. Keep version comparisons separate from service health. When adding results, check the status_rows markers and counts in terminal_ui.py at narrow and wide sizes, including NO_COLOR.

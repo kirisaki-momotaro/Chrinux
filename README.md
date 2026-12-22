@@ -20,6 +20,7 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 | --- | --- |
 | Install or update tools | Press **U** to review and install missing tools and updates together. For manual selection, use Space to toggle tools and prompts, then Enter to apply. **Commands + tldr + Nano** and **Chrinux workflow** start checked on new machines. |
 | Prompts (**p**) | Open PROMPT.md or AI_PROMPT.md. Saved edits publish to public GitHub on exit. |
+| Security | Choose OSV-Scanner, Semgrep, Gitleaks, agent security skills and Ponytail. Press **A** to select all five options. |
 | Update Chrinux | The neon 更新 (KOUSHIN) sign runs while Git pulls from main. Chrinux then refreshes managed commands. Reloads the menu automatically and preserves external commands and your overwrite setting. |
 | Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
 | Choose local AI model | List installed Ollama models, open Ollama or download a new model. Save the default for `ai` on this machine. |
@@ -44,6 +45,28 @@ Git uses your existing SSH configuration by default. From the home menu press **
 The picker applies to an existing SSH checkout. For a first clone, use your normal GitHub SSH setup. The private AI helper uses a separate clone and may require a different SSH identity.
 
 This repo is public. Review every diff and your Git author identity before publishing. GitHub provides a no-reply address in your account email settings. Publishing checks for common secret patterns, checks the destination, and requires local main to match the remote. It excludes unrelated staged work. Keep secrets out of scripts, prompts and commit messages. Pattern checks cannot catch every sensitive value.
+
+### Security
+
+Open **Security** on the home menu. Use **Space** for individual choices or **A** to select or clear all. With nothing checked, **Enter** chooses the highlighted row. Confirm each installation separately. **Esc** returns home. This menu never applies pending changes from the tools or prompts menus.
+
+| Choice | What it checks |
+| --- | --- |
+| [OSV-Scanner](https://google.github.io/osv-scanner/) | Compares project dependencies with known vulnerabilities. Setup checks the GitHub release digest before installing the x86-64 or ARM64 Linux binary. |
+| [Semgrep](https://semgrep.dev/products/community-edition/) | Checks code for risky patterns. Setup uses an isolated Python environment or upgrades an existing uv tool installation. The workflow fetches public rules with metrics disabled. |
+| [Gitleaks](https://github.com/gitleaks/gitleaks) | Looks for credentials and tokens in files or staged changes. Uses the same installer as the tools menu. |
+| Agent security skills | Installs four upstream skills and the Chrinux security-checks workflow for Codex and Claude Code. Adds separate global rules for new sessions. |
+| Ponytail | Installs or refreshes the coding plugin for available agents. Install at least one agent CLI before choosing this row. |
+
+In your project, start a new Codex or Claude Code session and ask **“Run security checks”**. Narrow the request to a feature or your changes if needed. The agent reviews the scope, runs applicable scanners and reports findings, fixes and coverage gaps in chat. Installation alone starts no scan, Git hook, background service or GitHub integration.
+
+The workflow starts OSV [offline](https://google.github.io/osv-scanner/usage/offline-mode/) and can download public databases. Online queries can send package names, versions and file hashes. Offline checks have limited coverage of indirect Maven dependencies. The review distinguishes unsupported versions from known vulnerabilities and checks [CISA’s known exploited vulnerabilities](https://github.com/cisagov/kev-data) for priority. For ongoing security news, see [SANS NewsBites](https://www.sans.org/newsletters/newsbites) or enable [Dependabot email digests](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/manage-your-dependency-security/configure-dependabot-notifications) on GitHub separately.
+
+The rules ask agents to choose skills by task. [Sharp Edges](https://github.com/trailofbits/skills/tree/main/plugins/sharp-edges) accompanies Ponytail on coding tasks. [Insecure Defaults](https://github.com/trailofbits/skills/tree/9ea55c598763f7cb87ab56933d773d7dc34344a0/plugins/insecure-defaults) covers production settings. [OpenAI’s skills](https://github.com/openai/skills) cover secure Python, JavaScript/TypeScript and Go changes and threat modeling before features such as login, sharing, uploads or payments. For example, when adding team roles the agent should check who can grant access and test denied requests.
+
+Setup verifies pinned GitHub archives, uses the last standalone Insecure Defaults skill and removes tool pre-approvals. It adapts the OpenAI instructions for feature work and chat reports. Chrinux links each agent directly to the verified bundle. **Personal skills** means at least one existing skill takes precedence for that agent. Check it before relying on the bundled workflow. Select **Agent security skills** again to refresh or restore missing managed files.
+
+**D** removes only the Chrinux security rules after confirmation. Skills, personal rules and scanners stay installed. **V** shows scanner versions and the managed rules state. **U** can install or update scanners after review and never enables agent security rules. Update an externally installed OSV-Scanner using its original installer.
 
 ### Optional tools
 

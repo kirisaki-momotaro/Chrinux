@@ -28,6 +28,61 @@ EOF
     echo damaged >> archive
     if bash "$OLDPWD/dependencies.sh" gitleaks 2>/dev/null; then exit 1; fi
     cmp gitleaks "$HOME/.local/bin/gitleaks"
+
+    # OSV ships a raw Linux binary with different architecture names.
+    cat > curl <<'EOF'
+#!/bin/bash
+if [[ $2 == https://api.github.com/repos/google/osv-scanner/releases/latest ]]; then
+    echo '{"assets":[{"name":"osv-scanner_linux_'"$asset_arch"'","digest":"sha256:'"$digest"'","browser_download_url":"fixture"}]}' > "$4"
+else
+    test "$2" = fixture && cp "$HOME/release/osv" "$4"
+fi
+EOF
+    printf '#!/bin/sh\ntest "$1" = --version\n' > osv
+    digest=$(sha256sum osv | cut -d' ' -f1)
+    asset_arch=arm64 bash "$OLDPWD/dependencies.sh" osv-scanner
+    printf '#!/bin/sh\necho x86_64\n' > uname
+    asset_arch=amd64 bash "$OLDPWD/dependencies.sh" osv-scanner
+    cp osv original
+    echo damaged >> osv
+    if asset_arch=amd64 bash "$OLDPWD/dependencies.sh" osv-scanner 2>/dev/null; then exit 1; fi
+    cmp original "$HOME/.local/bin/osv-scanner"
+    # A user replacing the managed link must keep their own scanner.
+    mv "$HOME/.local/bin/osv-scanner" managed-link
+    ln -s /bin/true "$HOME/.local/bin/osv-scanner"
+    cp original osv
+    if asset_arch=amd64 bash "$OLDPWD/dependencies.sh" osv-scanner 2>/dev/null; then exit 1; fi
+    [[ $HOME/.local/bin/osv-scanner -ef /bin/true ]]
+    mv -Tf managed-link "$HOME/.local/bin/osv-scanner"
+    # No package downloads or changes to a user's external Semgrep installation.
+    cat > uv <<'EOF'
+#!/bin/bash
+set -eu
+case "$1" in
+    venv) mkdir -p "$3/bin" ;;
+    pip)
+        [[ $* == "pip install --python $HOME/.local/share/linux-custom-commands/semgrep/bin/python --upgrade semgrep" ]]
+        printf '#!/bin/sh\ntest "$1" = --version\n' > "${4%/*}/semgrep"
+        chmod +x "${4%/*}/semgrep" ;;
+    tool)
+        if [[ $2 == dir ]]; then echo "$HOME/uv-tools"
+        elif [[ $* == "tool upgrade semgrep" ]]; then touch upgraded
+        else exit 1; fi ;;
+esac
+EOF
+    chmod +x uv
+    bash "$OLDPWD/install-python-tool.sh" semgrep
+    "$HOME/.local/bin/semgrep" --version
+    bash "$OLDPWD/install-python-tool.sh" semgrep
+    rm "$HOME/.local/bin/semgrep"
+    echo external > "$HOME/.local/bin/semgrep"
+    if bash "$OLDPWD/install-python-tool.sh" semgrep 2>/dev/null; then exit 1; fi
+    grep -Fxq external "$HOME/.local/bin/semgrep"
+    mkdir -p "$HOME/uv-tools/semgrep/bin"
+    ln -s /bin/true "$HOME/uv-tools/semgrep/bin/semgrep"
+    ln -sf "$HOME/uv-tools/semgrep/bin/semgrep" "$HOME/.local/bin/semgrep"
+    bash "$OLDPWD/install-python-tool.sh" semgrep
+    test -f upgraded
 )
 (
     # Keep browser tests isolated from the host package managers.
@@ -243,6 +298,25 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
             assert not menu(screen)
             dog = ui["SPANIEL_FACE" if size[1] == 50 else "SPANIEL"]
             assert [call.args[3] for call in env["mascot"].call_args_list] == [dog, dog]
+        open_security = [curses.KEY_DOWN] * list(ui["dashboard"]).index("security") + [10]
+        for color in (True, False):
+            with patch.dict(os.environ, NO_COLOR="" if color else "1"), patch.object(curses, "has_colors", return_value=True), \
+                 patch.object(curses, "start_color"), patch.object(curses, "use_default_colors"), \
+                 patch.object(curses, "COLORS", 256, create=True), patch.object(curses, "init_pair"), \
+                 patch.object(curses, "color_pair", side_effect=lambda n: n):
+                screen.getch.side_effect = open_security + [ord("a"), 10]
+                assert menu(screen) == set(ui["security"])
+                assert any(call.args[2] == " Security" for call in screen.addnstr.call_args_list)
+                screen.getch.side_effect = open_security + [ord(" "), curses.KEY_DOWN, ord(" "), 10]
+                assert menu(screen) == {"osv-scanner", "semgrep"}
+                screen.getch.side_effect = open_security + [ord("a"), 27, 27]
+                assert not menu(screen)
+        with patch.dict(menu.__globals__, security_status=lambda: "Enabled", panel=Mock()) as env:
+            for accepted in (False, True):
+                env["panel"].return_value = accepted
+                screen.getch.side_effect = open_security + [ord("d"), ord("q")]
+                assert menu(screen) == ({"disable-security"} if accepted else set())
+                assert env["panel"].call_args.kwargs["confirm"]
         for key, proceed in [(10, True), (27, False), (ord("q"), False)]:
             screen.getch.side_effect = [-1, key]
             assert ui["setup_intro"](screen) is proceed
@@ -288,9 +362,9 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     assert menu(screen, "ai") == "ai"
     screen.getch.side_effect = [27, ord("q")]
     assert not menu(screen, "mine")
-    screen.getch.side_effect = [ord("j")] * 4 + [10]
+    screen.getch.side_effect = [ord("j")] * list(ui["dashboard"]).index("ai-model") + [10]
     assert menu(screen) == "ai-model"
-    open_assistants = [curses.KEY_DOWN] * 5 + [10]
+    open_assistants = [curses.KEY_DOWN] * list(ui["dashboard"]).index("assistants") + [10]
     screen.getch.side_effect = open_assistants + [10]
     assert menu(screen) == "codex"
     screen.getch.side_effect = open_assistants + [curses.KEY_DOWN, 10]
@@ -300,7 +374,7 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     assert not set(ui["dashboard"]).intersection(ui["prompts"])
     assert "edit" not in ui["prompts"] and "agents" not in ui["tools"]
     with patch.dict(menu.__globals__, status_report=Mock(return_value=("summary", {})), panel=Mock()) as env:
-        screen.getch.side_effect = [ord("v"), ord("j"), ord("j"), ord("j"), 10, ord("q")]
+        screen.getch.side_effect = [ord("v")] + [ord("j")] * list(ui["dashboard"]).index("status") + [10, ord("q")]
         assert not menu(screen)
         assert env["panel"].call_count == 2
         env["panel"].assert_called_with(screen, "Installation status", "summary", status=True)
@@ -347,6 +421,9 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     screen.getmaxyx.return_value = (24, 80)
     report = "# Tools\nCode: 1.0   Up to date\nBrowser: 2.0   Update available to 3.0\n  Server: unreachable\n# Settings\nPrompt: Missing\nRTK: Version unknown"
     for width in (42, 72):
+        labels, _, totals = status_rows("# Security\nAgent rules: Enabled\nOSV-Scanner: Missing\nSemgrep: 1.0   Update available to 2.0", width)
+        assert totals == {"OK": 1, "Review": 1, "Issue": 1}
+        assert all(len(label + result) <= width for label, result, _ in labels)
         lines, sections, counts = status_rows(report, width)
         assert counts == {"OK": 1, "Review": 2, "Issue": 2}
         assert len(sections) == 2 and lines[sections[1]][2] == "heading"
@@ -382,9 +459,93 @@ with patch.object(status, "latest", return_value="1.2.3"), patch.object(status, 
 with patch.object(status.shutil, "which", return_value="gitleaks"), patch.object(status, "latest", return_value="1.2.3"), patch.object(status, "output", return_value="1.2.3") as run:
     assert "Up to date" in status.tool_check(("Gitleaks", "gitleaks"))
     assert run.call_args.args[-1] == "version"
+    assert "Up to date" in status.tool_check(("Semgrep", "semgrep"))
+    assert "--metrics=off" in run.call_args.args
+    run.return_value = "osv-scanner version: 2.8.1\nosv-scalibr version: 0.5.4"
+    assert "2.8.1" in status.tool_check(("OSV-Scanner", "osv-scanner"))
+    run.return_value = "osv-scanner version: 1.0"
+    assert "External installation" in status.tool_check(("OSV-Scanner", "osv-scanner"))
 checks = list(status.prompt_checks())
 assert "Codex prompt: Up to date" in checks and "Claude prompt: Up to date" in checks
 assert "private example rule" not in str(checks)
+# The security bundle uses a separate block. Simulate pinned archives entirely offline.
+from io import BytesIO
+from zipfile import ZipFile
+from hashlib import sha256
+import security
+
+instructions = {file: file.read_text() for file in status.instruction_files()}
+shared, claude = security.skill_dirs()
+custom = shared / "sharp-edges/SKILL.md"
+custom.parent.mkdir(parents=True)
+custom.write_text("Personal skill\nallowed-tools: Bash\n")
+archives = {}
+pins = []
+for owner, revision, _, paths in security.sources:
+    buf = BytesIO()
+    with ZipFile(buf, "w") as archive:
+        for name, folder in paths.items():
+            path = f"skills-{revision}/{folder}/{name}/"
+            archive.writestr(path + "SKILL.md", f"---\nname: {name}\ndescription: example\nallowed-tools: Bash\n---\n")
+            archive.writestr(path + "references/example.md", "Example")
+    archives[revision] = buf.getvalue()
+    pins.append((owner, revision, sha256(buf.getvalue()).hexdigest(), paths))
+
+def fetch(url, timeout):
+    return BytesIO(archives[url.rsplit("/", 1)[1]])
+
+with patch.object(security, "sources", pins), patch.object(security, "urlopen", side_effect=fetch) as download:
+    assert security.security_status() == "Off"
+    codex_file, claude_file = instructions
+    claude_file.write_text("<!-- chrinux-security -->")
+    try:
+        security.configure_security(True)
+        raise AssertionError("Accepted invalid markers")
+    except RuntimeError as error:
+        assert "markers" in str(error)
+    assert codex_file.read_text() == instructions[codex_file]
+    download.assert_not_called()
+    claude_file.write_text(instructions[claude_file])
+    security.configure_security(True)
+    security.configure_security(True)
+    assert download.call_count == len(pins)
+    assert security.security_status() == "Personal skills"
+    for file, original in instructions.items():
+        assert file.read_text().startswith(original)
+        assert file.read_text().count("<!-- chrinux-security -->") == 1
+    for name in security.skills:
+        skill = shared / name / "SKILL.md"
+        other = claude / name / "SKILL.md"
+        assert skill.samefile(other) == (skill != custom)
+        assert "allowed-tools:" not in other.read_text()
+        assert "Personal skill" not in other.read_text()
+    assert custom.read_text() == "Personal skill\nallowed-tools: Bash\n"
+    assert (claude / "security-threat-model/references/example.md").read_text() == "Example"
+    active = (security.base / "current").resolve()
+    (claude / "security-threat-model").unlink()
+    assert security.security_status() == "Needs refresh"
+    security.configure_security(True)
+    assert security.security_status() == "Personal skills"
+    custom.parent.rename(shared / "personal-backup")
+    (active / "security-threat-model/SKILL.md").unlink()
+    security.configure_security(True)
+    assert security.security_status() == "Enabled"
+    assert download.call_count == 2 * len(pins)
+    # A bad last archive must never activate a partially refreshed bundle.
+    with patch.object(security, "guidance", {}):
+        archives[pins[-1][1]] = b"damaged"
+        try:
+            security.configure_security(True)
+            raise AssertionError("Accepted a bad checksum")
+        except RuntimeError as error:
+            assert "Checksum mismatch" in str(error)
+        assert (security.base / "current").resolve() == active
+    security.configure_security(False)
+    assert security.security_status() == "Off"
+    for file, original in instructions.items():
+        assert file.read_text().strip() == original.strip()
+    assert (shared / "personal-backup/SKILL.md").read_text() == "Personal skill\nallowed-tools: Bash\n"
+
 status.instruction_files()[1].write_text("<!-- linux-custom-commands -->")
 assert "Claude prompt: Needs refresh" in list(status.prompt_checks())
 
@@ -392,13 +553,15 @@ assert "Claude prompt: Needs refresh" in list(status.prompt_checks())
 def fake_check(item):
     name, command = item
     return {"Nano": "Nano: 1.0   Update available to 2.0 (APT nano)",
+            "OSV-Scanner": "OSV-Scanner: Missing", "Semgrep": "Semgrep: 1.0   Update available to 2.0",
             "Gitleaks": "Gitleaks: Missing", "VS Code": "VS Code: 1.0   Update available to 2.0",
             "Ollama": "Ollama: 1.0   Up to date\n  Server: unreachable"}.get(name, name + ": Latest unknown")
 
 with patch.object(status, "tool_check", side_effect=fake_check), patch.object(status, "latest", return_value=None):
     report, plan = status.status_report("Disabled")
     assert report.index("Claude prompt: Needs refresh") < report.index("Gitleaks: Missing") < report.index("VS Code: 1.0")
-    assert {"gitleaks", "vscode", "configure", "nano"} <= plan.keys()
+    assert {"gitleaks", "osv-scanner", "semgrep", "vscode", "configure", "nano"} <= plan.keys()
+    assert "security-skills" not in plan
     assert not {"ollama", "claude", "codex", "screenshot", "apply-ai"} & plan.keys()
     assert "private example rule" not in report
     for width in (42, 72):
@@ -412,6 +575,14 @@ with patch.dict(ui["run_selection"].__globals__, install=Mock(), run=Mock(), con
     env["run"].assert_called_once_with(ui["repo"] / "install.sh", "--update")
     env["confirm"].assert_not_called()
     call.assert_called_once_with([ui["repo"] / "setup-agents.sh", "configure", "workflow"])
+    env["confirm"].return_value = False
+    env["install"].reset_mock()
+    assert ui["run_selection"](set(ui["security"]), "/bin", "/bin") == 0
+    env["install"].assert_not_called()
+    env["confirm"].return_value = True
+    assert ui["run_selection"](set(ui["security"]), "/bin", "/bin") == 0
+    assert {c.args[0] for c in env["install"].call_args_list} == set(ui["security"])
+    assert call.call_count == 1
 
 # Run interactive agents from another directory without contacting either service.
 import tempfile

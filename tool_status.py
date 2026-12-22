@@ -12,6 +12,7 @@ import subprocess
 from urllib.request import urlopen
 
 from agent_prompt import instruction_body, instruction_files, prompt_choices, prompt_names, repo
+from security import security_status
 
 root = Path.home() / ".local/share/linux-custom-commands"
 github = "https://api.github.com/repos/"
@@ -26,6 +27,8 @@ sources = {
     "Ollama": (github + "ollama/ollama/releases/latest", "tag_name"),
     "RTK": (github + "rtk-ai/rtk/releases/latest", "tag_name"),
     "Gitleaks": (github + "gitleaks/gitleaks/releases/latest", "tag_name"),
+    "OSV-Scanner": (github + "google/osv-scanner/releases/latest", "tag_name"),
+    "Semgrep": ("https://pypi.org/pypi/semgrep/json", "info", "version"),
     "Codebase Memory": (github + "DeusData/codebase-memory-mcp/releases/latest", "tag_name"),
     "Ponytail": (github + "DietrichGebert/ponytail/releases/latest", "tag_name"),
     "Chrinux": (github + "kirisaki-momotaro/chrinux-linux-setup-cli/commits/main", "sha"),
@@ -91,7 +94,10 @@ def tool_check(item):
     path = shutil.which(command)
     if not path:
         return f"{name}: Missing"
-    result = output(path, "version" if command == "gitleaks" else "--version")
+    if command == "semgrep":
+        result = output(path, "--disable-version-check", "--metrics=off", "--version")
+    else:
+        result = output(path, "version" if command == "gitleaks" else "--version")
     if result is None:
         return f"{name}: Version check failed"
     match = re.search(r"\b\d+(?:\.\d+)+\b", result)
@@ -101,6 +107,8 @@ def tool_check(item):
     if name == "Nano" or (name == "tldr" and not Path(path).resolve().is_relative_to(root)):
         return f"{name}: {package_status(path, version)}"
     state = comparison(version, latest(name))
+    if command == "osv-scanner" and "Update available" in state and Path(path).resolve() != (root / command).resolve():
+        state = state.replace("Update available to", "External installation, update to")
     if name == "Ollama":
         state += "\n  Server: " + ("responding" if output(path, "list") is not None else "unreachable")
     if name == "Codebase Memory":
@@ -176,7 +184,7 @@ def command_checks():
 def status_report(shortcut):
     """Return display text and the installer keys supported by this scan."""
     commands = {
-        "Gitleaks": "gitleaks",
+        "Gitleaks": "gitleaks", "OSV-Scanner": "osv-scanner", "Semgrep": "semgrep",
         "Ollama": "ollama", "Codebase Memory": "codebase-memory-mcp",
         "VS Code": "code", "Chrome": "google-chrome-stable" if shutil.which("google-chrome-stable") else "google-chrome",
         "Codex": "codex", "Claude Code": "claude", "RTK": "rtk", "ast-grep": "ast-grep",
@@ -212,7 +220,7 @@ def status_report(shortcut):
         if row.endswith((": Missing", ": Needs refresh", ": Differs from checkout")):
             key = "apply-ai" if row.startswith("ai prompt:") else "configure"
             plan.setdefault(key, []).append(row)
-    lines = prompts
+    lines = [*prompts, "# Security", "Agent rules: " + security_status()]
     if missing:
         lines.extend(["# Missing tools", *missing])
     if updates:

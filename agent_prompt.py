@@ -21,17 +21,23 @@ private = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config") / "chrinux/pref
 choices_file = private.with_name("enabled-prompts")
 
 
-def replace_block(file, tag, body):
-    """Update only our marked section, preserving the user's surrounding instructions."""
+def check_block(file, tag, body):
+    """Validate markers without writing, so a group of files can be checked first."""
     start, end = f"<!-- {tag} -->", f"<!-- /{tag} -->"
     original = file.read_text() if file.exists() else ""
     if start in body or end in body or original.count(start) != original.count(end) or original.count(start) > 1:
         sys.exit(f"Check the {tag} markers in {file} and your prompt.")
+    if start in original and original.index(end) < original.index(start):
+        sys.exit(f"Invalid marker order in {file}")
+    return original, start, end
+
+
+def replace_block(file, tag, body):
+    """Update only our marked section, preserving the user's surrounding instructions."""
+    original, start, end = check_block(file, tag, body)
     before, marker, rest = original.partition(start)
     if marker:
-        _, closing, after = rest.partition(end)
-        if not closing:
-            sys.exit(f"Invalid marker order in {file}")
+        after = rest.partition(end)[2]
     else:
         before += "\n\n" if original else ""
         after = "\n"

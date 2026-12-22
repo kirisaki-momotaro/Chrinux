@@ -13,6 +13,7 @@ import textwrap
 from pathlib import Path
 
 from agent_prompt import ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
+from security import configure_security, security_status
 from terminal_ui import confirm, panel, setup_keyboard, transfer_scene
 from tool_status import status_report
 
@@ -48,12 +49,20 @@ assistants = {
     "codex": ("Codex", "Open Codex in the Chrinux checkout. Exit Codex to return here."),
     "claude": ("Claude Code", "Open Claude Code in the Chrinux checkout. Exit Claude to return here."),
 }
-submenus = {"tools": tools, "prompts": prompts, "assistants": assistants}
+security = {
+    "osv-scanner": ("OSV-Scanner", "Find dependencies with known vulnerabilities. Supports offline checks."),
+    "semgrep": ("Semgrep", "Check source code for insecure patterns. Install in a Python environment."),
+    "gitleaks": tools["gitleaks"],
+    "security-skills": ("Agent security skills", "Set up five skills and review rules for Codex and Claude."),
+    "ponytail": tools["ponytail"],
+}
+submenus = {"tools": tools, "prompts": prompts, "assistants": assistants, "security": security}
 
 
 dashboard = {
     "tools": ("Install or update tools", "Press U to review missing tools, updates and prompt changes."),
     "prompts": ("Prompts", "Open the latest prompt from GitHub. Saved edits publish publicly."),
+    "security": ("Security", "Set up dependency, code and secret checks plus security skills for agents."),
     "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
     "status": ("Installation status", "See missing tools, available updates and prompt changes. Read only."),
     "ai-model": ("Choose local AI model", "See installed Ollama models, download more and set the default for ai."),
@@ -385,13 +394,15 @@ def menu(screen, resume=None, notice=""):
         "memory": shutil.which("codebase-memory-mcp"),
     }
     installed["zsh"] = (root / "zsh/current/terminal.zsh").is_file()
+    rules_state = security_status()
+    security_selection = set()
     selected = set() if installed["commands"] else {"commands"}
     initial_prompts = prompt_choices()
     enabled = initial_prompts.copy()
     cursor = list(prompts).index(resume) if resume else 0
     previous_tip = None
     while True:
-        checklist = options is tools
+        checklist = options is tools or options is security
         keys = list(options)
         screen.erase()
         height, width = screen.getmaxyx()
@@ -399,7 +410,7 @@ def menu(screen, resume=None, notice=""):
         left = max(0, (width - content_width) // 2)
         # Keep the header and keyboard hints visible while long menus scroll.
         available = height - min(len(keys), 12) - 2
-        sprite = SPANIEL if available >= len(SPANIEL) // 2 else SPANIEL_FACE
+        sprite = SPANIEL if height > 21 and available >= len(SPANIEL) // 2 else SPANIEL_FACE
         first_row = max(9, len(sprite) // 2 + 1)
         visible = min(len(keys), 12, height - first_row - 3)
         footer = first_row + visible + 1
@@ -417,7 +428,9 @@ def menu(screen, resume=None, notice=""):
         sprite_left = content_width - max(map(len, sprite))
         mascot(screen, top, left + sprite_left, sprite, style, color)
         title = "Chris + Linux"
-        if checklist:
+        if options is security:
+            title = "Security"
+        elif checklist:
             title = "Setup tools"
         elif options is prompts:
             title = "Prompts"
@@ -448,8 +461,12 @@ def menu(screen, resume=None, notice=""):
             line(0, " CHRINUX SETUP", style("honey") | curses.A_BOLD)
             line(1, " " + title, lilac)
             start = min(3, room)
-        status = f"Tools {len(selected)}  Prompts {len(enabled)}" if checklist else f"{cursor + 1} of {len(keys)}"
-        if options is prompts:
+        status = f"{cursor + 1} of {len(keys)}"
+        if options is tools:
+            status = f"Tools {len(selected)}  Prompts {len(enabled)}"
+        elif options is security:
+            status = f"Selected {len(security_selection)}   Agent rules: {rules_state}"
+        elif options is prompts:
             status = notice or "Enter sync + edit   D view diff"
         # Inset the selection so the rails stay separate from the highlight.
         span = content_width - 4
@@ -476,8 +493,11 @@ def menu(screen, resume=None, notice=""):
                 action = "Refresh"
             if tool == "commands" and installed[tool]:
                 action = "Add missing"
-            checked = tool in selected or tool in enabled
+            checked = tool in (security_selection if options is security else selected)
+            if tool == "security-skills":
+                action = "Refresh" if rules_state != "Off" else "Set up"
             if tool in prompt_names:
+                checked = tool in enabled
                 action = "On" if checked else "Off"
             mark = "x" if checked else " "
             if tool == "screenshot":
@@ -486,6 +506,7 @@ def menu(screen, resume=None, notice=""):
             if cursor != index:
                 screen.addstr(y, left + span - 10, action, style("mint" if checked else "peach"))
         line(footer, " p Prompts   s SSH key   v Status   ? Help" if options is dashboard else
+             " a All   d Disable rules   v Status   Esc Back" if options is security else
              " u Install missing + updates  v Status  Esc Back" if checklist else " Esc Back to home   v Status   ? Help", accent)
         line(footer + 1, " Up/Down move   Enter choose   q quit" if not checklist else
              " Up/Down move   Space toggle   Enter run   q quit", lilac)
@@ -523,7 +544,7 @@ def menu(screen, resume=None, notice=""):
         screen.timeout(-1)
         if key == ord("q") or (key == 27 and options is dashboard):
             return set()
-        batch = (checklist or options is dashboard) and key in (ord("u"), ord("U"))
+        batch = (options is tools or options is dashboard) and key in (ord("u"), ord("U"))
         if batch or key in (ord("v"), ord("V")) or (
             key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "status"
         ):
@@ -556,6 +577,13 @@ def menu(screen, resume=None, notice=""):
             panel(screen, "Chrinux guide", guide.replace("**", "").replace("`", ""))
             screen.clear()
             continue
+        if options is security and key in (ord("d"), ord("D")):
+            if rules_state == "Off":
+                panel(screen, "Security", "Chrinux security rules are already off.")
+            elif panel(screen, "Disable security rules?", "Remove only Chrinux's security instructions from Codex and Claude. Installed skills and scanners remain available.", confirm=True):
+                return {"disable-security"}
+            screen.clear()
+            continue
         if options is prompts and key in (ord("d"), ord("D")):
             name = prompts[keys[cursor]][0]
             try:
@@ -577,11 +605,18 @@ def menu(screen, resume=None, notice=""):
             cursor = 0 if key == curses.KEY_HOME else len(keys) - 1
         elif key in (curses.KEY_UP, ord("k"), curses.KEY_DOWN, ord("j")):
             cursor = (cursor + (-1 if key in (curses.KEY_UP, ord("k")) else 1)) % len(keys)
+        elif options is security and key in (ord("a"), ord("A")):
+            security_selection = set() if len(security_selection) == len(security) else set(security)
         elif key == ord(" ") and checklist:
             tool = keys[cursor]
-            target = enabled if tool in prompt_names else selected
+            target = security_selection if options is security else selected
+            if tool in prompt_names:
+                target = enabled
             target.symmetric_difference_update({tool})
         elif key in (10, 13, curses.KEY_ENTER):
+            if options is security:
+                # Never carry command defaults or pending prompt changes into Security.
+                return security_selection or {keys[cursor]}
             if checklist:
                 # Turning off the last prompt must never run the highlighted installer.
                 if not selected and enabled == initial_prompts and keys[cursor] not in prompt_names:
@@ -654,8 +689,10 @@ def install(tool):
     elif tool == "ponytail":
         run("bash", "dependencies.sh", "agents")
         ponytail()
-    elif tool == "ast-grep":
-        run("bash", "install-python-tool.sh", "ast-grep")
+    elif tool in ("ast-grep", "semgrep"):
+        run("bash", "install-python-tool.sh", tool)
+    elif tool in ("security-skills", "disable-security"):
+        configure_security(tool == "security-skills")
     elif tool == "screenshot":
         enable_screenshot()
     else:
@@ -723,11 +760,21 @@ def run_selection(selected, local_bin, original_path):
             run("bash", "dependencies.sh", package)
         except (OSError, subprocess.CalledProcessError):
             failures.append(package)
-    for tool, (name, _) in tools.items():
+    choices = tools | security
+    if "disable-security" in selected:
+        choices["disable-security"] = ("Disable security rules", "")
+    for tool, (name, description) in choices.items():
         if tool in prompt_names or tool not in selected:
             continue
-        if "batch" not in selected and tool in {"vscode", "chrome", "codex", "claude", "ollama", "rtk", "memory", "gitleaks", "ponytail", "ast-grep"}:
-            if not confirm(f"Install or update {name}?", tools[tool][1] + " This can replace the installed version and change local configuration."):
+        if tool == "security-skills":
+            if not confirm("Enable security reviews?", (
+                "Install Sharp Edges, Insecure Defaults, OpenAI Security Best Practices and Threat Model from GitHub. "
+                "Add security-checks and global Codex and Claude rules for all projects. "
+                "Keep existing skills and permissions. No scans run during installation."
+            )):
+                continue
+        elif "batch" not in selected and tool not in {"commands", "screenshot", "zsh", "disable-security"}:
+            if not confirm(f"Install or update {name}?", description + " This can replace the installed version and change local configuration."):
                 continue
         print(f"\n> {name}", flush=True)
         try:
@@ -748,7 +795,7 @@ def run_selection(selected, local_bin, original_path):
         enabled = sorted(selected & prompt_names.keys())
         if subprocess.call([repo / "setup-agents.sh", "configure", *enabled]):
             failures.append("Prompts")
-    if selected & {"codex", "claude", "rtk", "memory", "gitleaks", "ast-grep", "vscode"} and local_bin not in original_path.split(":"):
+    if selected & {"codex", "claude", "rtk", "memory", "gitleaks", "ast-grep", "vscode", "osv-scanner", "semgrep"} and local_bin not in original_path.split(":"):
         print('Add this to your shell startup file: export PATH="$HOME/.local/bin:$PATH"')
     if "commands" in selected and not shutil.which("code"):
         print("Select Visual Studio Code in chrinux-setup before using openrepo.")

@@ -4,6 +4,18 @@ root=$HOME/.local/share/linux-custom-commands
 case "$1" in
     tldr) package=tldr; destination=$root/bin ;;
     ast-grep) package=ast-grep-cli; destination=$HOME/.local/bin ;;
+    semgrep)
+        package=semgrep; destination=$HOME/.local/bin
+        export SEMGREP_SEND_METRICS=off SEMGREP_ENABLE_VERSION_CHECK=0
+        # Keep a pre-existing uv installation under its original manager.
+        if command -v uv >/dev/null && [[ -L $destination/semgrep && $destination/semgrep -ef $(uv tool dir)/semgrep/bin/semgrep ]]; then
+            uv tool upgrade semgrep
+            exec "$destination/semgrep" --disable-version-check --version
+        fi
+        if [[ ( -e $destination/semgrep || -L $destination/semgrep ) && ! $destination/semgrep -ef $root/semgrep/bin/semgrep ]]; then
+            echo "External Semgrep in ~/.local/bin. Update it with its package manager." >&2
+            exit 1
+        fi ;;
     *) exit 2 ;;
 esac
 bash "$(dirname "$0")/dependencies.sh" python-tools

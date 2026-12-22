@@ -150,34 +150,62 @@ vscode() (
     code --version
 )
 
-# Verify the release archive before replacing the user's working scanner.
-gitleaks_install() (
-    require curl jq tar gzip sha256sum git
-    case "$(uname -m)" in
-        x86_64) arch=x64 ;;
-        aarch64) arch=arm64 ;;
-        armv7l) arch=armv7 ;;
-        armv6l) arch=armv6 ;;
-        i?86) arch=x32 ;;
-        *) echo "Unsupported Gitleaks architecture" >&2; exit 1 ;;
-    esac
+# Check GitHub's digest before running a new scanner or replacing the working one.
+scanner_install() (
+    local tool=$1 publisher suffix arch
     bin=$HOME/.local/bin
+    if [[ $tool == osv-scanner && ( -e $bin/$tool || -L $bin/$tool ) ]]; then
+        if [[ ! -L $bin/$tool || $(readlink "$bin/$tool") != "$root/$tool" ]]; then
+            echo "External OSV-Scanner in ~/.local/bin. Update it with its original installer." >&2
+            exit 1
+        fi
+    fi
+    require curl jq sha256sum
+    if [[ $tool == gitleaks ]]; then
+        require tar gzip git
+        publisher=gitleaks/gitleaks
+        case "$(uname -m)" in
+            x86_64) arch=x64 ;;
+            aarch64|arm64) arch=arm64 ;;
+            armv7l) arch=armv7 ;;
+            armv6l) arch=armv6 ;;
+            i?86) arch=x32 ;;
+            *) echo "Unsupported Gitleaks architecture" >&2; exit 1 ;;
+        esac
+        suffix="_linux_$arch.tar.gz"
+    else
+        publisher=google/osv-scanner
+        case "$(uname -m)" in
+            x86_64) arch=amd64 ;;
+            aarch64|arm64) arch=arm64 ;;
+            *) echo "OSV-Scanner requires x86-64 or ARM64." >&2; exit 1 ;;
+        esac
+        suffix="osv-scanner_linux_$arch"
+    fi
     mkdir -p "$bin"
-    temp=$(mktemp -d "$bin/.gitleaks.XXXXXX")
+    temp=$(mktemp -d "$bin/.$tool.XXXXXX")
     trap 'rm -rf "$temp"' EXIT
     cd "$temp"
-    curl -fsSL https://api.github.com/repos/gitleaks/gitleaks/releases/latest -o release.json
-    asset=$(jq -ce --arg suffix "_linux_$arch.tar.gz" '.assets[] | select(.name | endswith($suffix))' release.json)
+    curl -fsSL "https://api.github.com/repos/$publisher/releases/latest" -o release.json
+    asset=$(jq -ce --arg suffix "$suffix" '.assets[] | select(.name | endswith($suffix))' release.json)
     digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' <<< "$asset")
-    curl -fsSL "$(jq -er .browser_download_url <<< "$asset")" -o release.tar.gz
-    echo "${digest#sha256:}  release.tar.gz" | sha256sum -c -
-    tar -xzf release.tar.gz gitleaks
-    ./gitleaks version
-    mv -fT gitleaks "$bin/gitleaks"
+    curl -fsSL "$(jq -er .browser_download_url <<< "$asset")" -o download
+    echo "${digest#sha256:}  download" | sha256sum -c -
+    if [[ $tool == gitleaks ]]; then
+        tar -xzf download gitleaks
+        ./gitleaks version
+        mv -fT gitleaks "$bin/gitleaks"
+    else
+        install -m755 download osv-scanner
+        ./osv-scanner --version
+        mkdir -p "$root"
+        mv -fT osv-scanner "$root/osv-scanner"
+        if [[ ! -L $bin/$tool ]]; then ln -sT "$root/$tool" "$bin/$tool"; fi
+    fi
 )
 
 case "$1" in
-    gitleaks) gitleaks_install ;;
+    gitleaks|osv-scanner) scanner_install "$1" ;;
     menu)
         require python3
         python3 -c 'import curses' ;;
