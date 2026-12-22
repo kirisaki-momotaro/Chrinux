@@ -10,6 +10,8 @@ AI_PROMPT.md holds portable text for the four ai modes. Never copy a local promp
 
 Run `gitleaks git --pre-commit --redact --staged` before committing when installed. Test installer failures with a fake release and preserve the existing binary on checksum mismatch.
 
+Keep Plannotator opt-in. Install only the verified CLI and pinned manual Codex review skill in dependencies.sh. Preserve external binaries, personal skills, hooks and settings. Test both Linux architectures, failed checksums and repeat installs offline. Keep first installation out of U and skip prompt refresh when selecting Plannotator alone.
+
 Keep the Security checklist independent of tools and prompts. Test OSV-Scanner and Gitleaks with fake GitHub releases and Semgrep with stub uv. V and U share scanner checks. Only explicit confirmation in Security may enable the agent rules. Keep the read-only review in security-checks/SKILL.md. Pin and verify upstream archives in security.py, strip permission grants and preserve personal skills and unrelated instructions. In isolated agent homes, test repeat installs, damaged downloads and disabling only the chrinux-security block. Never run scans on a user's project during setup.
 
 Validate both agents' markers before installing. Keep personal skills separate between agents, repair incomplete managed releases and preserve external scanner installations. Test all three cases offline.

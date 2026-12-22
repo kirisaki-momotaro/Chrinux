@@ -106,6 +106,7 @@ Optional tools start unchecked. **Detected** means Chrinux found the tool on thi
 | Learning skills | Install [Anthropic Playground](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/playground) and [Jane Street Socratic Tutor](https://github.com/janestreet/agent_skills) for both agents from verified GitHub archives. Existing personal skills take precedence. |
 | [Beautiful Mermaid](https://github.com/lukilabs/beautiful-mermaid) | Install Node.js and npm if missing. Render text and SVG diagrams locally using a separate module directory. |
 | [Showboat](https://github.com/simonw/showboat) | Install the CLI in a dedicated Python environment for runnable examples with captured output. Verification reruns commands. Only verify examples you trust. |
+| [Plannotator](https://docs.plannotator.ai/open-source/agents/codex) | Review Git changes in a browser. Install the Linux CLI for x86-64 or ARM64 and the manual Codex review skill. Keep existing settings, hooks and personal skills. |
 | Shift+Win+S screenshot | Adds **Shift+Super+S** to GNOME’s screenshot picker. Super is the Windows key. Existing shortcuts such as Print Screen stay active. An existing binding shows **Enabled**. |
 | [Gitleaks](https://github.com/gitleaks/gitleaks) | Select it in setup or accept the optional prompt during interactive `make install`. Chrinux checks the Linux archive against GitHub’s SHA-256 digest before installing to `~/.local/bin/gitleaks`. Run `gitleaks git --pre-commit --redact --staged` before committing. No hooks are installed. |
 | [ast-grep](https://github.com/ast-grep/ast-grep) | Installs or upgrades `ast-grep-cli` in a dedicated Python environment and links `ast-grep` into `~/.local/bin`. |
@@ -199,6 +200,14 @@ Enable **My prompts** under **Install or update tools** and start a fresh Codex 
 For example, ask “Why does Chrinux sometimes back up my AI prompt?” The agent can follow one file through the code, draw the decision or run an isolated example. When changing a value helps, it can create an offline interactive page. Practice sessions can use one question at a time. Ordinary questions get a direct answer.
 
 **Learning skills**, **Beautiful Mermaid** and **Showboat** are optional. The agent can still explain with plain text and examples when they are absent. **V** checks the skills against the pinned release. Select **Learning skills** again to refresh. **U** can install or update the renderer and Showboat after review. Learning skills require a separate selection.
+
+### Review a large change with Plannotator
+
+Select **Install or update tools → Plannotator**. Chrinux checks the CLI download against GitHub’s SHA-256 digest and verifies both files in the [pinned review skill](https://github.com/backnotprop/plannotator/tree/v0.29.51/apps/skills/core/plannotator-review). It leaves external installations alone. **V** checks the CLI version and skill presence. **U** can update a Chrinux-managed CLI once the skill is present. First installation requires a manual selection.
+
+Start a fresh Codex session in the project and type `$plannotator-review`. Codex opens the review and waits. Add comments on individual lines, then choose **Send Feedback** once you finish. That ends the review and returns your comments to the waiting session. **Ask AI** opens a separate conversation. Run the skill again for another round.
+
+For a standalone review, run `plannotator review` in a Git repository. Feedback returns to that terminal. Use `plannotator review --diff-type last-commit` to inspect the most recent commit.
 
 ### Verify the command workflow
 

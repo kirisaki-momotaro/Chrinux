@@ -151,7 +151,16 @@ vscode() (
     code --version
 )
 
-# Check GitHub's digest before running a new scanner or replacing the working one.
+# Verify the selected GitHub asset in the caller's staging directory before running it.
+download_release() {
+    local publisher=$1 suffix=$2 asset digest
+    curl -fsSL "https://api.github.com/repos/$publisher/releases/latest" -o release.json
+    asset=$(jq -ce --arg suffix "$suffix" '.assets[] | select(.name | endswith($suffix))' release.json)
+    digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' <<< "$asset")
+    curl -fsSL "$(jq -er .browser_download_url <<< "$asset")" -o download
+    echo "${digest#sha256:}  download" | sha256sum -c -
+}
+
 scanner_install() (
     local tool=$1 publisher suffix arch
     bin=$HOME/.local/bin
@@ -187,11 +196,7 @@ scanner_install() (
     temp=$(mktemp -d "$bin/.$tool.XXXXXX")
     trap 'rm -rf "$temp"' EXIT
     cd "$temp"
-    curl -fsSL "https://api.github.com/repos/$publisher/releases/latest" -o release.json
-    asset=$(jq -ce --arg suffix "$suffix" '.assets[] | select(.name | endswith($suffix))' release.json)
-    digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' <<< "$asset")
-    curl -fsSL "$(jq -er .browser_download_url <<< "$asset")" -o download
-    echo "${digest#sha256:}  download" | sha256sum -c -
+    download_release "$publisher" "$suffix"
     if [[ $tool == gitleaks ]]; then
         tar -xzf download gitleaks
         ./gitleaks version
@@ -205,8 +210,63 @@ scanner_install() (
     fi
 )
 
+plannotator_install() (
+    local bin=$HOME/.local/bin/plannotator skill=$HOME/.agents/skills/plannotator-review
+    local source=https://raw.githubusercontent.com/backnotprop/plannotator/v0.29.51/apps/skills/core/plannotator-review
+    local existing arch temp
+    existing=$(command -v plannotator || :)
+    if [[ -L $bin && $(readlink "$bin") == "$root/plannotator" ]]; then
+        existing=
+    elif [[ -z $existing && ( -e $bin || -L $bin ) ]]; then
+        echo "Cannot replace existing ~/.local/bin/plannotator." >&2
+        exit 1
+    fi
+    require git
+    mkdir -p "$root"
+    temp=$(mktemp -d "$root/.plannotator.XXXXXX")
+    trap 'rm -rf "$temp"' EXIT
+    cd "$temp"
+    # Fetch only the manual Codex skill. The full upstream setup can also enable hooks.
+    if [[ ! -e $skill && ! -L $skill ]]; then
+        require curl sha256sum
+        mkdir -p review/agents
+        curl -fsSL "$source/SKILL.md" -o review/SKILL.md
+        curl -fsSL "$source/agents/openai.yaml" -o review/agents/openai.yaml
+        sha256sum -c - <<'CHECKSUMS'
+a8825021da1fca8d31447081af0c20f626be462e3bb7d923fd49e5f546d7c68a  review/SKILL.md
+9e928f07b26f69d78f92ce3fb2d16efc427e4daa5f640d01a19cc23131b8be24  review/agents/openai.yaml
+CHECKSUMS
+    elif [[ ! -f $skill/SKILL.md ]]; then
+        echo "Existing plannotator-review has no SKILL.md. Left it untouched." >&2
+        exit 1
+    fi
+    if [[ -z $existing ]]; then
+        case "$(uname -m)" in
+            x86_64) arch=x64 ;;
+            aarch64|arm64) arch=arm64 ;;
+            *) echo "Plannotator requires x86-64 or ARM64." >&2; exit 1 ;;
+        esac
+        require curl jq sha256sum gzip
+        download_release backnotprop/plannotator "plannotator-linux-$arch.gz"
+        gzip -dc download > plannotator
+        chmod 755 plannotator
+        ./plannotator --version
+        mkdir -p "$HOME/.local/bin"
+        mv -fT plannotator "$root/plannotator"
+        if [[ ! -L $bin ]]; then ln -sT "$root/plannotator" "$bin"; fi
+    else
+        echo "Keeping external Plannotator. Update it with its original installer."
+    fi
+    if [[ -d review ]]; then
+        mkdir -p "$HOME/.agents/skills"
+        mv -T review "$skill"
+    fi
+    echo 'Start a fresh Codex session and use $plannotator-review.'
+)
+
 case "$1" in
     gitleaks|osv-scanner) scanner_install "$1" ;;
+    plannotator) plannotator_install ;;
     menu)
         require python3
         python3 -c 'import curses' ;;

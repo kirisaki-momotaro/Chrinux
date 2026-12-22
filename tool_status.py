@@ -16,6 +16,7 @@ from security import learning_status, security_status
 
 root = Path.home() / ".local/share/linux-custom-commands"
 mermaid_package = root / "beautiful-mermaid/node_modules/beautiful-mermaid/package.json"
+review_skill = Path.home() / ".agents/skills/plannotator-review/SKILL.md"
 github = "https://api.github.com/repos/"
 # Each path selects the version field in the publisher's JSON response.
 sources = {
@@ -31,6 +32,7 @@ sources = {
     "OSV-Scanner": (github + "google/osv-scanner/releases/latest", "tag_name"),
     "Semgrep": ("https://pypi.org/pypi/semgrep/json", "info", "version"),
     "Showboat": ("https://pypi.org/pypi/showboat/json", "info", "version"),
+    "Plannotator": (github + "backnotprop/plannotator/releases/latest", "tag_name"),
     "Beautiful Mermaid": ("https://registry.npmjs.org/beautiful-mermaid/latest", "version"),
     "Codebase Memory": (github + "DeusData/codebase-memory-mcp/releases/latest", "tag_name"),
     "Ponytail": (github + "DietrichGebert/ponytail/releases/latest", "tag_name"),
@@ -120,7 +122,7 @@ def tool_check(item):
     if name == "Nano" or (name == "tldr" and not Path(path).resolve().is_relative_to(root)):
         return f"{name}: {package_status(path, version)}"
     state = comparison(version, latest(name))
-    managed = {"osv-scanner": root / command, "showboat": root / "showboat/bin/showboat"}
+    managed = {"osv-scanner": root / command, "plannotator": root / command, "showboat": root / "showboat/bin/showboat"}
     if command in managed and "Update available" in state and Path(path).resolve() != managed[command].resolve():
         state = state.replace("Update available to", "External installation, update to")
     if name == "Ollama":
@@ -128,6 +130,8 @@ def tool_check(item):
     if name == "Codebase Memory":
         setting = output(path, "config", "get", "auto_index")
         state += "\n  Auto-index: " + {"true": "on", "false": "off"}.get(setting, "unknown")
+    if command == "plannotator":
+        state += "\n  Review skill: " + ("Installed" if review_skill.is_file() else "Missing")
     return f"{name}: {state}"
 
 
@@ -203,7 +207,7 @@ def status_report(shortcut):
         "VS Code": "code", "Chrome": "google-chrome-stable" if shutil.which("google-chrome-stable") else "google-chrome",
         "Codex": "codex", "Claude Code": "claude", "RTK": "rtk", "ast-grep": "ast-grep",
         "Nano": "nano", "tldr": "tldr",
-        "Showboat": "showboat", "Beautiful Mermaid": "beautiful-mermaid",
+        "Showboat": "showboat", "Beautiful Mermaid": "beautiful-mermaid", "Plannotator": "plannotator",
     }
     # Only open network connections on request. Check independent publishers in parallel.
     with ThreadPoolExecutor(max_workers=12) as pool:
@@ -224,6 +228,9 @@ def status_report(shortcut):
             updates.append(row)
         else:
             current.append(row)
+            continue
+        # A first install adds a Codex skill and requires an explicit menu selection.
+        if command == "plannotator" and (first.endswith(": Missing") or not review_skill.is_file()):
             continue
         key = {"VS Code": "vscode", "Chrome": "chrome", "Codebase Memory": "memory",
                "Nano": "commands", "tldr": "commands"}.get(name, command)

@@ -15,7 +15,7 @@ from pathlib import Path
 from agent_prompt import ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
 from security import configure_security, install_learning, learning_status, security_status
 from terminal_ui import confirm, panel, setup_keyboard, transfer_scene
-from tool_status import mermaid_package, status_report
+from tool_status import mermaid_package, review_skill, status_report
 
 repo = Path(__file__).resolve().parent
 home = Path.home()
@@ -41,6 +41,7 @@ tools = {
     "learning": ("Learning skills", "Install Playground and Socratic Tutor for Codex and Claude from GitHub."),
     "beautiful-mermaid": ("Beautiful Mermaid", "Install Node.js and npm if needed and a local diagram renderer."),
     "showboat": ("Showboat", "Capture commands and their output in repeatable Markdown examples."),
+    "plannotator": ("Plannotator", "Review Git changes in a browser with the CLI and Codex $plannotator-review skill."),
     "ast-grep": ("ast-grep", "Install syntax-aware code search in a separate Python environment."),
     "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }
@@ -397,6 +398,7 @@ def menu(screen, resume=None, notice=""):
         "memory": shutil.which("codebase-memory-mcp"),
         "learning": learning_status() in ("Enabled", "Personal skills"),
         "beautiful-mermaid": mermaid_package.is_file(),
+        "plannotator": shutil.which("plannotator") and review_skill.is_file(),
     }
     installed["zsh"] = (root / "zsh/current/terminal.zsh").is_file()
     rules_state = security_status()
@@ -626,6 +628,8 @@ def menu(screen, resume=None, notice=""):
                 # Turning off the last prompt must never run the highlighted installer.
                 if not selected and enabled == initial_prompts and keys[cursor] not in prompt_names:
                     selected.add(keys[cursor])
+                if selected == {"plannotator"} and enabled == initial_prompts:
+                    return selected
                 return selected | enabled | {"configure"}
             choice = keys[cursor]
             if choice == "ssh":
@@ -780,6 +784,11 @@ def run_selection(selected, local_bin, original_path):
                 "Keep existing skills and permissions. No scans run during installation."
             )):
                 continue
+        elif tool == "plannotator" and "batch" not in selected:
+            if not confirm("Install or update Plannotator?", description + (
+                " Download about 105 MB for a new CLI. Keep external installs, existing skills, hooks and settings."
+            )):
+                continue
         elif "batch" not in selected and tool not in {"commands", "screenshot", "zsh", "disable-security"}:
             if not confirm(f"Install or update {name}?", description + " This can replace the installed version and change local configuration."):
                 continue
@@ -802,7 +811,7 @@ def run_selection(selected, local_bin, original_path):
         enabled = sorted(selected & prompt_names.keys())
         if subprocess.call([repo / "setup-agents.sh", "configure", *enabled]):
             failures.append("Prompts")
-    if selected & {"codex", "claude", "rtk", "memory", "gitleaks", "ast-grep", "vscode", "osv-scanner", "semgrep", "showboat"} and local_bin not in original_path.split(":"):
+    if selected & {"codex", "claude", "rtk", "memory", "gitleaks", "ast-grep", "vscode", "osv-scanner", "semgrep", "showboat", "plannotator"} and local_bin not in original_path.split(":"):
         print('Add this to your shell startup file: export PATH="$HOME/.local/bin:$PATH"')
     if "commands" in selected and not shutil.which("code"):
         print("Select Visual Studio Code in chrinux-setup before using openrepo.")

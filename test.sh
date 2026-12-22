@@ -54,6 +54,52 @@ EOF
     if asset_arch=amd64 bash "$OLDPWD/dependencies.sh" osv-scanner 2>/dev/null; then exit 1; fi
     [[ $HOME/.local/bin/osv-scanner -ef /bin/true ]]
     mv -Tf managed-link "$HOME/.local/bin/osv-scanner"
+    (
+        # Substitute fixture hashes only in this offline copy of the installer.
+        export HOME=$sandbox/reviewer PATH="$PWD:/usr/bin:/bin" fixtures=$PWD
+        export CODEX_HOME=$HOME/.codex CLAUDE_CONFIG_DIR=$HOME/.claude XDG_CONFIG_HOME=$HOME/.config
+        mkdir -p "$CODEX_HOME"
+        echo unchanged > "$CODEX_HOME/config.toml"
+        printf 'skill\n' > skill
+        printf 'policy\n' > policy
+        sed -E "s|^[a-f0-9]{64}  review/SKILL.md|$(sha256sum skill | cut -d' ' -f1)  review/SKILL.md|;
+                s|^[a-f0-9]{64}  review/agents/openai.yaml|$(sha256sum policy | cut -d' ' -f1)  review/agents/openai.yaml|" \
+            "$OLDPWD/dependencies.sh" > installer
+        cat > curl <<'EOF'
+#!/bin/bash
+case "$2" in
+    https://api.github.com/repos/backnotprop/plannotator/releases/latest)
+        echo '{"assets":[{"name":"plannotator-linux-'"$asset_arch"'.gz","digest":"sha256:'"$digest"'","browser_download_url":"fixture"}]}' > "$4" ;;
+    */plannotator-review/SKILL.md) cp "$fixtures/skill" "$4" ;;
+    */plannotator-review/agents/openai.yaml) cp "$fixtures/policy" "$4" ;;
+    fixture) cp "$fixtures/review.gz" "$4" ;;
+    *) exit 1 ;;
+esac
+EOF
+        bin=$HOME/.local/bin/plannotator
+        review=$HOME/.agents/skills/plannotator-review
+        gzip -c original > review.gz
+        digest=$(sha256sum review.gz | cut -d' ' -f1)
+        echo damaged >> policy
+        if asset_arch=x64 bash installer plannotator 2>/dev/null; then exit 1; fi
+        [[ ! -e $review && ! -e $bin ]]
+        echo policy > policy
+        asset_arch=x64 bash installer plannotator
+        cmp original "$bin"
+        cmp skill "$review/SKILL.md"
+        cmp policy "$review/agents/openai.yaml"
+        echo personal > "$review/SKILL.md"
+        printf '#!/bin/sh\necho aarch64\n' > uname
+        asset_arch=arm64 bash installer plannotator
+        echo damaged >> review.gz
+        if asset_arch=arm64 bash installer plannotator 2>/dev/null; then exit 1; fi
+        cmp original "$bin"
+        unlink "$bin"
+        ln -s /bin/true "$bin"
+        bash installer plannotator
+        [[ $bin -ef /bin/true && $(<"$review/SKILL.md") == personal ]]
+        [[ $(<"$CODEX_HOME/config.toml") == unchanged && ! -e $CLAUDE_CONFIG_DIR && ! -e $XDG_CONFIG_HOME ]]
+    )
     # No package downloads or changes to a user's external Semgrep installation.
     cat > uv <<'EOF'
 #!/bin/bash
@@ -333,6 +379,8 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
                 for tool in ("learning", "beautiful-mermaid", "showboat"):
                     screen.getch.side_effect = [10] + [ord("j")] * list(ui["tools"]).index(tool) + [ord(" "), 10]
                     assert menu(screen) == {"configure", "mine", "workflow", tool}
+                screen.getch.side_effect = [10] + [ord("j")] * list(ui["tools"]).index("plannotator") + [10]
+                assert menu(screen) == {"plannotator"}
         with patch.dict(menu.__globals__, security_status=lambda: "Enabled", panel=Mock()) as env:
             for accepted in (False, True):
                 env["panel"].return_value = accepted
@@ -494,6 +542,17 @@ with patch.object(status.shutil, "which", return_value="gitleaks"), patch.object
     assert "2.8.1" in status.tool_check(("OSV-Scanner", "osv-scanner"))
     run.return_value = "osv-scanner version: 1.0"
     assert "External installation" in status.tool_check(("OSV-Scanner", "osv-scanner"))
+    run.return_value = "plannotator 1.0"
+    check = status.tool_check(("Plannotator", "plannotator"))
+    assert "External installation" in check and "Review skill: Missing" in check
+    for width in (42, 72):
+        labels, _, totals = status_rows(check, width)
+        assert totals == {"OK": 0, "Review": 1, "Issue": 1}
+        assert all(len(label + result) <= width for label, result, _ in labels)
+    with patch.object(status.shutil, "which", return_value=status.root / "plannotator"), patch.object(status, "review_skill") as skill:
+        skill.is_file.return_value = True
+        check = status.tool_check(("Plannotator", "plannotator"))
+        assert "Update available" in check and "Review skill: Installed" in check
 checks = list(status.prompt_checks())
 assert "Codex prompt: Up to date" in checks and "Claude prompt: Up to date" in checks
 assert "private example rule" not in str(checks)
@@ -615,9 +674,11 @@ status.instruction_files()[1].write_text("<!-- linux-custom-commands -->")
 assert "Claude prompt: Needs refresh" in list(status.prompt_checks())
 
 # Unknown versions and a stopped service must not trigger reinstallations.
+review_row = "Plannotator: Missing"
 def fake_check(item):
     name, command = item
     return {"Nano": "Nano: 1.0   Update available to 2.0 (APT nano)",
+            "Plannotator": review_row,
             "OSV-Scanner": "OSV-Scanner: Missing", "Semgrep": "Semgrep: 1.0   Update available to 2.0",
             "Gitleaks": "Gitleaks: Missing", "VS Code": "VS Code: 1.0   Update available to 2.0",
             "Ollama": "Ollama: 1.0   Up to date\n  Server: unreachable"}.get(name, name + ": Latest unknown")
@@ -626,7 +687,8 @@ with patch.object(status, "tool_check", side_effect=fake_check), patch.object(st
     report, plan = status.status_report("Disabled")
     assert report.index("Claude prompt: Needs refresh") < report.index("Gitleaks: Missing") < report.index("VS Code: 1.0")
     assert {"gitleaks", "osv-scanner", "semgrep", "vscode", "configure", "nano"} <= plan.keys()
-    assert not {"learning", "security-skills"} & plan.keys()
+    assert "Plannotator: Missing" in report
+    assert not {"learning", "security-skills", "plannotator"} & plan.keys()
     assert "Learning skills: Needs refresh" in report
     assert not {"ollama", "claude", "codex", "screenshot", "apply-ai"} & plan.keys()
     assert "private example rule" not in report
@@ -634,6 +696,11 @@ with patch.object(status, "tool_check", side_effect=fake_check), patch.object(st
         lines, _, counts = status_rows(report, width)
         assert all(len(label + result) <= width for label, result, _ in lines)
         assert any("Gitleaks" in label for label, _, _ in lines[:12])
+    review_row = "Plannotator: 1.0   Update available to 2.0"
+    assert "plannotator" not in status.status_report("Disabled")[1]
+    with patch.object(status, "review_skill") as skill:
+        skill.is_file.return_value = True
+        assert status.status_report("Disabled")[1]["plannotator"] == [review_row]
 
 with patch.dict(ui["run_selection"].__globals__, install=Mock(), run=Mock(), confirm=Mock()) as env, patch("subprocess.call", return_value=0) as call:
     assert ui["run_selection"]({"batch", "commands", "gitleaks", "configure", "workflow"}, "/bin", "/bin") == 0
@@ -643,6 +710,8 @@ with patch.dict(ui["run_selection"].__globals__, install=Mock(), run=Mock(), con
     call.assert_called_once_with([ui["repo"] / "setup-agents.sh", "configure", "workflow"])
     env["confirm"].return_value = False
     env["install"].reset_mock()
+    assert ui["run_selection"]({"plannotator"}, "/bin", "/bin") == 0
+    env["install"].assert_not_called()
     assert ui["run_selection"](set(ui["security"]), "/bin", "/bin") == 0
     env["install"].assert_not_called()
     env["confirm"].return_value = True
