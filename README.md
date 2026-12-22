@@ -23,7 +23,6 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 | Choose local AI model | List installed Ollama models, open Ollama or download a new model. Save the default for `ai` on this machine. |
 | Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
 | Help and documentation (**?**) | Read this guide offline. Scroll with the arrows or Page Up/Down, jump between sections with [ and ], and press Esc to return. |
-| Publish a command | Choose one changed executable in `commands/`, review its diff and confirm the push. |
 
 ### Confirming changes
 
@@ -31,7 +30,7 @@ Dialogs start with **No** selected. Use **Left/Right** or **Tab** to choose, the
 
 **Overwrite existing commands?** appears when you run command setup. **No** installs missing commands only. **Yes** refreshes managed commands and tldr, and gives them priority over matching aliases and functions in new shells. To change only prompt settings, leave tools unchecked, highlight either prompt and press Enter.
 
-For manual publication, review the complete diff in the dialog. Confirming creates a public commit and pushes it to main. Declining leaves the edits local.
+For manual prompt publication, review the complete diff in the dialog. Confirming creates a public commit and pushes it to main. Declining leaves the edits local.
 
 ### GitHub access and privacy
 

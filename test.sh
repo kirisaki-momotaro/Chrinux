@@ -205,8 +205,10 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     assert menu(screen) == "ai"
     screen.getch.side_effect = [ord("s"), ord("k"), 10]
     assert menu(screen) == "ssh:default"
-    screen.getch.side_effect = [ord("k"), 10]
-    assert menu(screen) == "publish-command"
+    with patch.dict(menu.__globals__, panel=Mock()) as env:
+        screen.getch.side_effect = [curses.KEY_UP, 10, 27]
+        assert not menu(screen)
+        assert env["panel"].call_args.args[1] == "Chrinux guide"
     screen.getch.side_effect = [ord("j"), 10, 10]
     assert menu(screen) == "mine"
     assert list(ui["prompts"]) == ["mine", "ai"]

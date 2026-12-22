@@ -53,7 +53,6 @@ dashboard = {
     "ai-model": ("Choose local AI model", "See installed Ollama models, download more and set the default for ai."),
     "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
     "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
-    "publish-command": ("Publish a command", "Pick one command, review the diff and confirm a public push to GitHub."),
 }
 
 
