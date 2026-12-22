@@ -276,6 +276,7 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
         screen.getch.side_effect = [curses.KEY_UP, 10, 27]
         assert not menu(screen)
         assert env["panel"].call_args.args[1] == "Chrinux guide"
+        assert "!Chrinux home menu" not in env["panel"].call_args.args[2]
     screen.getch.side_effect = [ord("j"), 10, 10]
     assert menu(screen) == "mine"
     assert list(ui["prompts"]) == ["mine", "ai"]

@@ -532,8 +532,8 @@ def menu(screen, resume=None, notice=""):
             key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "docs"
         ):
             guide = (repo / "README.md").read_text()
+            guide = re.sub(r"(?m)^(?:~~~.*|!\[.*\]\(.*\)|\|[ |:-]+\|)$", "", guide)
             guide = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", guide)
-            guide = re.sub(r"(?m)^(?:~~~.*|\|[ |:-]+\|)$", "", guide)
             panel(screen, "Chrinux guide", guide.replace("**", "").replace("`", ""))
             screen.clear()
             continue

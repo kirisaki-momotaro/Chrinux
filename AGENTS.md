@@ -22,6 +22,8 @@ Keep Zsh optional. Test setup-zsh.sh and terminal.zsh with a temporary HOME and 
 
 Test both “Modify Chrinux with AI” choices with stub CLIs from outside the checkout. Run them in the checkout after curses releases the terminal. Preserve normal permission prompts and return home on exit.
 
+Capture README demos from an isolated terminal with a temporary home and simulated network and service operations. Review frames for private details and check that the offline guide skips image markup.
+
 ## Personal Linux commands
 
 Test Chrome package selection with stub downloads and package managers. Keep browser installation opt-in.

@@ -2,6 +2,8 @@
 
 A portable Bash and Zsh toolkit for opening projects, managing ports and files, and asking a local AI. Add commands from anywhere with Codex or Claude Code.
 
+![Chrinux home menu, keyboard navigation through setup, toggling My prompts, browsing a sample status report, and opening the Prompts menu](docs/demos/setup-demo.gif)
+
 ## Install on a Linux machine
 
 Run as your regular user with Git and Bash installed. If you have Make, `make help` lists the setup and test shortcuts. Use a permanent checkout so agents can find it later.
@@ -51,6 +53,8 @@ The report starts with Codex, Claude and ai prompts, then lists missing tools an
 
 A waving 招き猫 (lucky cat) appears during the installation status check. A sushi conveyor appears during the **U** scan. Both animations stop when results are ready.
 
+![The lucky cat waves during the V status check, then sushi plates roll by during the U update scan](docs/demos/status-scans.gif)
+
 From the home menu or **Install or update tools**, press **U** to run a fresh check and review one batch. This uses the scan independently of manual checkboxes. Press **Y** to proceed or **Esc** to cancel. It includes missing optional software, available updates, the Zsh toolkit, managed commands and enabled prompt repairs. Shell setup and ai prompt replacement have separate confirmations. A command refresh updates the managed bundle including tldr and preserves external commands. Use **Update Chrinux** separately to pull a new checkout. Unknown releases, service failures, desktop preferences and disabled prompts never trigger new installs on their own.
 
 The top line counts individual checks, including service and configuration checks. **Green [+]** means OK. **Orange [!]** flags available updates, differences or results that need review. **Red [x]** marks missing tools, failed checks or unreachable services. Missing optional tools only need attention if you want to use them. The symbols also work with `NO_COLOR=1`.
@@ -60,6 +64,8 @@ The top line counts individual checks, including service and configuration check
 - Chrinux compares its commit to GitHub main, installed command files to the local checkout and both agents’ managed instructions to the current prompt. External commands take priority when they appear earlier on PATH.
 
 The spaniel stays beside the tool list. During the brief neon samurai intro after selection, press Enter to skip ahead or Esc to cancel. The animation ends before installers take over the terminal.
+
+![Neon samurai with a windblown scarf and a glint on the blade](docs/demos/samurai-intro.gif)
 
 Optional tools start unchecked. **Detected** means Chrinux found the tool on this machine. Selecting it runs the latest installer. Tools managed by another package manager may have a separate copy on PATH.
 
@@ -108,7 +114,11 @@ The installer copies executable files from `commands/` into `~/.local/share/linu
 
 ### Update another machine
 
-Use **Update Chrinux** from the home menu to refresh managed commands. To add missing commands only, run the following in your checkout.
+Use **Update Chrinux** from the home menu to refresh managed commands.
+
+![Neon KOUSHIN sign during a simulated Chrinux update](docs/demos/chrinux-update.gif)
+
+To add missing commands only, run the following in your checkout.
 
 ~~~bash
 cd ~/chrinux-linux-setup-cli
@@ -143,6 +153,8 @@ Press **P** and choose a file. **Enter** pulls GitHub main with a fast-forward a
 | [AI_PROMPT.md](AI_PROMPT.md) | `chrinux prompt ai` | Updates the four local ai modes and backs up any previous prompt. |
 
 Three animations with vertical neon signs follow prompt transfers. Use a font with Japanese characters to see the signs. A Tokyo night train runs during pulls, a Shibuya cassette spins during GitHub checks and an arcade rocket launches during pushes. Each scene shows the filename and current operation. Small terminals and redirected output use plain text.
+
+![Tokyo night train, Shibuya cassette, and arcade rocket during a simulated prompt transfer](docs/demos/prompt-transfers.gif)
 
 **Saving and exiting Nano automatically commits and pushes that file to public GitHub main.** Review your edits before saving. Exit without saving to leave Git unchanged. A GitHub no-reply email is required. Offline access, existing edits to that file, local commits ahead of GitHub or failed access checks block the editor. Automatic checks cannot detect every private detail.
 
@@ -204,6 +216,8 @@ LIL_HELPER_URL=git@your-ssh-alias:Starttech-Labs/local-lil-helper.git ai
 The menu ranks up to five downloads by closeness to 15% of system RAM, with a 30% ceiling. Approximate sizes come from the curated [Qwen 3.5](https://ollama.com/library/qwen3.5), [Qwen 3](https://ollama.com/library/qwen3) and [Gemma 4](https://ollama.com/library/gemma4) lists. Actual runtime memory depends on context size and hardware.
 
 Base setup checks curl and jq. The model picker offers to install Ollama and can start the local server. A steaming cup appears while the terminal waits for the server to start. It uses the Ollama CLI’s configured server, so keep it aligned with the helper’s Ollama URL if you customize the connection.
+
+![A pixel-art cup steams while the Ollama service starts in a simulated session](docs/demos/ollama-startup.gif)
 
 ~~~bash
 ai -v explain Linux permissions
