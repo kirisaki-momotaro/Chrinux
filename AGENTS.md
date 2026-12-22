@@ -16,7 +16,7 @@ Keep prompt actions in one menu each. Preserve the private preferences file when
 
 Use the same read-only scan for V and U. Test the lucky cat, sushi conveyor and Ollama startup cup with stubs. Keep menu colors separate from dialog pairs 58–62 and verify the speech bubble after closing status. Test missing and outdated tools, skipped unknown versions, prompt differences, cancellation and confirmed batch installation with stubs. Preserve disabled prompts and external commands.
 
-Never replace the spaniel on any menu. Keep the neon samurai in the separate setup intro only. Test both sizes, Enter to skip and Esc to cancel before running any installer.
+Never replace the spaniel on any menu. Keep the neon samurai in the separate setup intro only. Verify the 47-column scene at 50×21 and 80×27, Enter to skip and Esc to cancel before running any installer.
 
 Keep Zsh optional. Test setup-zsh.sh and terminal.zsh with a temporary HOME and ZDOTDIR. Never use live package managers or chsh in tests. Verify repeated updates, failed staging, alias and theme preservation, and both outcomes of the separate login-shell question. Never track startup files, command history or backups.
 

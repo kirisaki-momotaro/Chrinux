@@ -213,7 +213,9 @@ with patch.object(curses, "COLORS", 256, create=True), patch.object(curses, "ini
     ui["lucky_cat"](portrait, 0, 0, 3, palette)
     assert ui["samurai"](0) != ui["samurai"](1)
     for tick in range(14):
-        ui["mascot"](portrait, 0, 0, ui["samurai"](tick), palette, True)
+        scene = ui["samurai"](tick)
+        assert len(scene) == 30 and all(len(row) == 47 for row in scene)
+        ui["mascot"](portrait, 0, 0, scene, palette, True)
     palette("ink", "cream")
     assert not {call.args[0] for call in init.call_args_list}.intersection(range(58, 63))
 

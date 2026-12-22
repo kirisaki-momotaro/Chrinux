@@ -63,7 +63,7 @@ The top line counts individual checks, including service and configuration check
 - **Up to date** compares versions. Ollama server connectivity and Codebase Memory auto-index are checked separately. Cached Ponytail versions do not prove the plugin is enabled. The checks do not test account sign-in or launch graphical apps.
 - Chrinux compares its commit to GitHub main, installed command files to the local checkout and both agents’ managed instructions to the current prompt. External commands take priority when they appear earlier on PATH.
 
-The spaniel stays beside the tool list. During the brief neon samurai intro after selection, press Enter to skip ahead or Esc to cancel. The animation ends before installers take over the terminal.
+The spaniel stays beside the tool list. After selection, a samurai appears against a neon moon. Press Enter to skip the animation or Esc to cancel setup. The animation ends before installers take over the terminal.
 
 ![Neon samurai with a windblown scarf and a glint on the blade](docs/demos/samurai-intro.gif)
 

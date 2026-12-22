@@ -163,7 +163,8 @@ PALETTE = {
     "n": (235, 0), "k": (232, 0), "s": (241, 4), "r": (160, 1),
     "honey": (222, 3), "mint": (121, 2), "lilac": (183, 5),
     "wood": (173, 3), "y": (220, 3),
-    "m": (201, 5), "p": (51, 6), "v": (99, 5), "f": (198, 5), "u": (141, 5),
+    "m": (205, 5), "p": (51, 6), "v": (63, 4), "f": (198, 5), "u": (141, 5),
+    "d": (17, 0), "i": (54, 4), "l": (218, 7), "t": (45, 6),
     "cream": (230, 7), "peach": (216, 3), "ink": (235, 0),
 }
 
@@ -200,7 +201,7 @@ def mascot(screen, top, left, sprite, style, color):
             if a == b == " ":
                 continue
             if not color:
-                char = (" ", "▄", "▀", "█")[2 * (a in "ahgcwrmpyfu") + (b in "ahgcwrmpyfu")]
+                char = (" ", "▄", "▀", "█")[2 * (a in "ahgcwrmpyfult") + (b in "ahgcwrmpyfult")]
                 paint = 0
             elif a == " ":
                 char, paint = "▄", style(b)
@@ -212,40 +213,58 @@ def mascot(screen, top, left, sprite, style, color):
 
 
 def samurai(tick):
-    """Layer the swordsman, windblown scarf and falling petals over a neon sun."""
-    shadow = [
-        "", "", "              kkk", "            kkkkkkk",
-        "          kkkkkkkkkkk", "        kkkkkkkkkkkkkkk",
-        "      kkkkkkkkkkkkkkkkkkk", "           kkkkkkkk",
-        "            kkkkkpk", "           kkkkkkk",
-        "           fffffff", "          kkkkkkkk",
-        "         kkkkkkkkkk", "        kkkkkkkkkkkk",
-        "       kkkkkkkkkkkkkk", "       kkkkkkkkkkkkkkk",
-        "       kkk kkkkkkkkkkkk", "          kkkkkkkkk kk",
-        "         kkkkkkkkkkk", "        kkkkkkkkkkkkk",
-        "       kkkkkkkkkkkkkkk", "         kkk     kkk",
-        "       kkkkk     kkkkk", "   vvvvvvvvvvvvvvvvvvvvvvvv",
+    """A ronin on a ridge, backlit by a pink moon. Each character is one pixel."""
+    # The right edge catches light from the blade. Dark indigo folds break up the cloak.
+    figure = [
+        "", "", "", "          vvvp",
+        "        vikddkpp", "      vikddkkkddpp",
+        "    vikddkkkkkkkddtp", "  vikddkkkkkkkkkkkddtp",
+        " vkkkkkkkkkkkkkkkkkkkkt", "        ikkkkkkkp",
+        "         ikkkkppk", "        kkkkkkkkt",
+        "       tttkkkkkt", "      ivppppppt",
+        "     ivkkkkkkkdp", "    ivkkdkkkkkdkt",
+        "   ikkkkdkkkkkkdkt", "  ikkkkdkkidkkkddkt",
+        " ikkikdkkkffkkkkkkkt", "  kkdkkiikkkkkkkkkk",
+        "   kdkkkdkdkkkkk", "  ikkkkdkdkkiikkk",
+        " ikkkkdkdkkkkiikkk", "ikkkidkkdkkkkkiikkt",
+        "  kkkkkkkk  kkkkkkk", "    kkkk      kkkk",
+        "   kkkk        kkk", "  kkkkk        kkkkt",
     ]
     rows = []
-    for y, row in enumerate(shadow):
-        sky = "p" if y < 5 else "u" if y < 10 else "m" if y < 16 else "f"
-        pixels = list(row.ljust(31))
-        for x in range(31):
-            if pixels[x] == " " and (x - 15)**2 + (y - 11)**2 < 121:
-                pixels[x] = sky
-        # A glint runs from the sword guard to the tip.
-        if 7 <= y <= 16:
-            pixels[37 - y] = "w" if (tick + y) % 12 < 2 else "p"
-        if y == 16:
-            pixels[20:23] = "yky"
-        for x in range(10):
-            if y == 10 + (0, 1, 1, 0, -1, -1)[(x + tick) % 6]:
-                pixels[x] = "f"
-        if y == 10:
-            pixels[9:11] = "ff"
-        for x in (2, 6, 25, 28):
-            if (tick + x * 7) % 22 == y and pixels[x] != "k":
+    for y in range(30):
+        moon = "l" if y < 8 else "m" if y < 14 else "f" if y < 19 else "u"
+        pixels = [moon if (x - 23)**2 + (y - 12)**2 < 150 else " " for x in range(47)]
+        # Two ridgelines frame the figure. Petals drift behind the blade.
+        for x in range(47):
+            ridge = 17 + min(abs(x - 5), abs(x - 39)) // 2
+            if y >= ridge:
+                pixels[x] = "v" if y == ridge else "i"
+            if y >= 23 + min(abs(x - 1), abs(x - 46)) // 3:
+                pixels[x] = "d"
+            if y >= 27 + abs(x - 23) // 7:
+                pixels[x] = "k"
+        for x in (3, 10, 14, 34, 41, 46):
+            if (tick + x * 7) % 26 == y:
+                pixels[(x - tick // 2) % 47] = "l"
+        if y < len(figure):
+            for x, ch in enumerate(figure[y], 11):
+                if ch != " ":
+                    pixels[x] = ch
+        # The free end of the scarf ripples more than the knot at the neck.
+        for x in range(2, 19):
+            wave = (0, 1, 2, 2, 1, 0, -1, -2, -2, -1)[(x + tick) % 10]
+            edge = 12 + round(wave * (19 - x) / 15)
+            if y == edge:
                 pixels[x] = "p"
+            elif y == edge + 1 and x > 5:
+                pixels[x] = "v"
+        if 9 <= y < 18:
+            x = 30 + (18 - y) * 3 // 2
+            pixels[x:x+2] = "ww" if (tick + y) % 14 < 2 else "tp"
+            if tick + y == 18:
+                pixels[x-1:x+3] = "pwwp"
+        if y == 18:
+            pixels[29:32] = "yky"
         rows.append("".join(pixels))
     return rows
 
@@ -261,13 +280,13 @@ def setup_intro(screen):
     try:
         for tick in range(14):
             height, width = screen.getmaxyx()
-            if height < 18 or width < 34 or "UTF" not in str(screen.encoding).upper():
+            if height < 18 or width < 47 or "UTF" not in str(screen.encoding).upper():
                 break
             screen.erase()
-            y = (height - 16) // 2
-            mascot(screen, y, (width - 31) // 2, samurai(tick), style, color)
-            screen.addstr(y + 13, width // 2 - 10, "侍  /  CHRINUX SETUP", style("p"))
-            screen.addstr(y + 15, width // 2 - 15, "Preparing setup...   Esc cancel", style("u"))
+            y = (height - 18) // 2
+            mascot(screen, y, (width - 47) // 2, samurai(tick), style, color)
+            screen.addstr(y + 15, width // 2 - 10, "侍  /  CHRINUX SETUP", style("p"))
+            screen.addstr(y + 17, width // 2 - 15, "Preparing setup...   Esc cancel", style("u"))
             key = screen.getch()
             if key != -1:
                 return key not in (27, ord("q"))
