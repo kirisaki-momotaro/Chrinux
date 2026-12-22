@@ -20,7 +20,7 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 | Prompts (**p**) | Open PROMPT.md or AI_PROMPT.md. Saved edits publish to public GitHub on exit. |
 | Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Reloads the menu automatically and preserves external commands and your overwrite setting. |
 | Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
-| Choose ai model | List installed Ollama models, open Ollama or download a new model. Save the default for `ai` on this machine. |
+| Choose local AI model | List installed Ollama models, open Ollama or download a new model. Save the default for `ai` on this machine. |
 | Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
 | Help and documentation (**?**) | Read this guide offline. Scroll with the arrows or Page Up/Down, jump between sections with [ and ], and press Esc to return. |
 | Publish a command | Choose one changed executable in `commands/`, review its diff and confirm the push. |
@@ -177,7 +177,7 @@ Press Tab after `openrepo ` or a prefix in Bash or Zsh. Search includes immediat
 
 ### Choose the model and prompts for ai
 
-Command setup offers to choose the default model. To switch later, select **Choose ai model** from the Chrinux home screen, run `ai --choose-model` or type `ai` alone in a terminal.
+Command setup offers to choose the default model. To switch later, select **Choose local AI model** from the Chrinux home screen, run `ai --choose-model` or type `ai` alone in a terminal.
 
 - The picker highlights your current model. Use **Up/Down** or **j/k** to move, **Enter** to select, or **Esc** or **q** to leave without changing it. **Home/End** jump to the first or last item. Numbered input remains available for scripts and basic terminals.
 - Use **o** to open the Ollama menu and refresh the list on return. Use **d** to type a model tag. Enter reviews the download and Esc returns to the list. Downloads ask for confirmation. A failed download leaves the existing default intact.

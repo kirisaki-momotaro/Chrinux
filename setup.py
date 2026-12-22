@@ -29,7 +29,7 @@ tools = {
     "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
     "zsh": ("Zsh + terminal toolkit", "Update Zsh, fuzzy search, suggestions and colors. Keep your theme."),
     "gitleaks": ("Gitleaks", "Scan staged changes for secrets before committing. No Git hooks are installed."),
-    "ollama": ("Ollama", "Install Ollama locally. Use Choose ai model to set the default for ai."),
+    "ollama": ("Ollama", "Install Ollama locally. Use Choose local AI model to set the default for ai."),
     "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
     "claude": ("Claude Code", "Install or update Claude Code using its official installer."),
     "chrome": ("Google Chrome", "Install or update Chrome Stable system-wide from Google's Linux package."),
@@ -50,7 +50,7 @@ dashboard = {
     "prompts": ("Prompts", "Open the latest prompt from GitHub. Saved edits publish publicly."),
     "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
     "status": ("Installation status", "See missing tools, available updates and prompt changes. Read only."),
-    "ai-model": ("Choose ai model", "See installed Ollama models, download more and set the default for ai."),
+    "ai-model": ("Choose local AI model", "See installed Ollama models, download more and set the default for ai."),
     "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
     "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
     "publish-command": ("Publish a command", "Pick one command, review the diff and confirm a public push to GitHub."),
@@ -522,9 +522,9 @@ def run_selection(selected, local_bin, original_path):
     if "apply-ai" in selected and subprocess.call([repo / "setup-agents.sh", "apply-ai"]):
         failures.append("ai prompt")
     if "batch" not in selected and "commands" in selected and tools["commands"][0] not in failures and (root / "bin/ai").is_file():
-        if confirm("Choose the ai model?", "List installed Ollama models and select a default for ai. No keeps your current setting. You can also choose later from the home menu."):
+        if confirm("Choose the local AI model?", "List installed Ollama models and select a default for ai. No keeps your current setting. You can also choose later from the home menu."):
             if subprocess.call([repo / "commands/ai", "--choose-model"]):
-                failures.append("Choose ai model")
+                failures.append("Choose local AI model")
     if "configure" in selected:
         enabled = sorted(selected & prompt_names.keys())
         if subprocess.call([repo / "setup-agents.sh", "configure", *enabled]):
