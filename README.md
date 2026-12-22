@@ -140,6 +140,7 @@ Run **`chrinux` and press `p`** for **Prompts**. Use the arrow keys and Enter to
 | Publish ai prompt | `chrinux prompt push-ai` | Review and confirm a public push of AI_PROMPT.md only. |
 | Pull prompt updates | `chrinux prompt pull` | Updates the checkout and reapplies enabled Codex and Claude rules. Use Install ai prompt separately for Ollama. |
 | Publish Chrinux workflow | `chrinux prompt push-workflow` | Review and confirm a public push of WORKFLOW.md only. |
+| View PROMPT.md diff | Menu only | Review staged and unstaged changes since the last local commit. Use Up/Down to scroll, bracket keys to jump between changes and Esc to return. |
 | Publish My prompts | `chrinux prompt push` | Review and confirm a public push of PROMPT.md only. |
 | Adapt current project | `chrinux project` | Previews local guidance based on known build files in the current Git root, frontend and backend. On approval, updates marked instructions in AGENTS.md and imports them from CLAUDE.md. No project commit or push. |
 

@@ -11,7 +11,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-from agent_prompt import prompt_choices, prompt_names
+from agent_prompt import file_diff, prompt_choices, prompt_names
 from terminal_ui import confirm, panel, setup_keyboard
 from tool_status import status_report
 
@@ -46,6 +46,7 @@ prompts = {
     "apply-ai": ("Install ai prompt", "Apply the repo template to ai and back up your previous prompts locally."),
     "pull": ("Pull prompt updates", "Pull GitHub updates and reapply only enabled prompts to both agents."),
     "push-workflow": ("Publish Chrinux workflow", "Review WORKFLOW.md and confirm before publishing it publicly on GitHub."),
+    "diff": ("View PROMPT.md diff", "Compare My prompts with the last local commit. Nothing is published."),
     "push": ("Publish My prompts", "Review PROMPT.md and confirm before publishing it publicly on GitHub."),
     "push-ai": ("Publish ai prompt", "Review AI_PROMPT.md and confirm before publishing it publicly on GitHub."),
     "project": ("Adapt current project", "Preview rules for this Git project. Save locally after confirmation."),
@@ -377,7 +378,16 @@ def menu(screen):
                     selected.add(keys[cursor])
                 return selected | enabled | {"configure"}
             choice = keys[cursor]
-            if choice == "ssh":
+            if choice == "diff":
+                try:
+                    changes = file_diff("PROMPT.md") or "No changes to PROMPT.md."
+                except (OSError, UnicodeError, subprocess.CalledProcessError):
+                    changes = "Could not read the diff. Check your local Git checkout."
+                if any(ord(char) < 32 and char not in "\n\t" for char in changes):
+                    changes = "Control characters in diff. Review the file locally."
+                panel(screen, "PROMPT.md diff", changes, diff=True)
+                screen.clear()
+            elif choice == "ssh":
                 options, cursor = ssh_choices(), 0
             elif choice == "keep":
                 options, cursor = dashboard, 0

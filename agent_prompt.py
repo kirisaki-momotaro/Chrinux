@@ -182,6 +182,11 @@ def pick_command():
     return candidates[int(selection) - 1]
 
 
+def file_diff(name):
+    """Compare one file with the last commit, including staged and unstaged edits."""
+    return git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", name)
+
+
 def publish(path):
     """Review one file and preserve unrelated staged work."""
     if path.is_symlink() or not path.is_file():
@@ -202,7 +207,7 @@ def publish(path):
         sys.exit("Local and remote main differ. Sync the checkout before publishing.")
     tracked = bool(git("ls-files", "--", name))
     if tracked:
-        diff = git("diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", name)
+        diff = file_diff(name)
     else:
         diff = "\n".join("+" + line for line in contents.decode().splitlines())
     if not diff:

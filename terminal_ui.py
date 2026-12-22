@@ -47,7 +47,7 @@ def status_rows(text, width):
     return lines, sections, counts
 
 
-def panel(screen, title, text, *, confirm=False, status=False):
+def panel(screen, title, text, *, confirm=False, status=False, diff=False):
     """Show scrollable details. Every confirmation starts with No selected."""
     setup_keyboard()
     heading, focus = curses.A_BOLD, curses.A_REVERSE | curses.A_BOLD
@@ -60,7 +60,7 @@ def panel(screen, title, text, *, confirm=False, status=False):
         curses.init_pair(62, curses.COLOR_BLACK, gold)
         heading |= curses.color_pair(61)
         focus = curses.color_pair(62) | curses.A_BOLD
-        if status:
+        if status or diff:
             shades = (121, 215, 203) if curses.COLORS >= 256 else (curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_RED)
             for pair, (kind, shade) in enumerate(zip(styles, shades), 58):
                 curses.init_pair(pair, shade, -1)
@@ -78,7 +78,11 @@ def panel(screen, title, text, *, confirm=False, status=False):
         else:
             lines, sections = [], []
             for paragraph in text.splitlines():
-                if paragraph.startswith("#"):
+                if diff and paragraph.startswith(("+", "-")):
+                    # Keep the change marker visible when long prompt lines wrap.
+                    lines.extend(textwrap.wrap(paragraph, width - 6, subsequent_indent=paragraph[0] + " "))
+                    continue
+                if paragraph.startswith("@@" if diff else "#"):
                     sections.append(len(lines))
                 lines.extend(textwrap.wrap(paragraph, width - 6, replace_whitespace=False) or [""])
         rows = min(height - 9, max(3, len(lines)))
@@ -103,6 +107,9 @@ def panel(screen, title, text, *, confirm=False, status=False):
                     box.addnstr(index + 3, 3, label, width - 6)
                 if result:
                     box.addnstr(index + 3, 3 + len(label), result, width - 6 - len(label), styles[kind])
+            elif diff:
+                style = {"+": styles["OK"], "-": styles["Issue"], "@": heading}.get(line[:1], 0)
+                box.addnstr(index + 3, 3, line, width - 6, style)
             else:
                 box.addnstr(index + 3, 3, line, width - 6, heading if line.startswith("#") else 0)
         if confirm:
@@ -111,6 +118,8 @@ def panel(screen, title, text, *, confirm=False, status=False):
             hint = "Tab choose   Enter confirm   Esc cancel"
             if end:
                 hint = "Up/Down scroll   " + hint
+        elif diff:
+            hint = "Up/Down scroll   [ ] jump   Esc back"
         else:
             hint = "Up/Down scroll   [ ] section   Esc back"
         box.addnstr(rows + 5, 2, hint, width - 4)

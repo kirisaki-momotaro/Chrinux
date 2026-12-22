@@ -234,6 +234,21 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
         screen.getch.side_effect = [ord("u")]
         assert menu(screen) == settings | {"batch", "gitleaks"}
     from terminal_ui import model_picker, panel, status_rows
+    with patch.object(curses, "newwin") as window, patch.dict(menu.__globals__, file_diff=Mock()) as env:
+        box = window.return_value
+        for size, changes in [((21, 50), "-old\n+" + "new " * 200), ((27, 80), "")]:
+            screen.getmaxyx.return_value = size
+            env["file_diff"].return_value = changes
+            box.reset_mock()
+            box.getch.side_effect = [curses.KEY_DOWN, curses.KEY_END, 27]
+            screen.getch.side_effect = [ord("p")] + [ord("j")] * list(ui["prompts"]).index("diff") + [10, curses.KEY_DOWN, 10]
+            assert menu(screen) == "push"  # Esc returns to the preview row, one above Publish.
+            env["file_diff"].assert_called_with("PROMPT.md")
+            rows = [call.args[2] for call in box.addnstr.call_args_list]
+            if changes:
+                assert "-old" in rows and any(row.startswith("+ new") for row in rows)
+            else:
+                assert "No changes to PROMPT.md." in rows
     for size in ((12, 40), (24, 80)):
         screen.getmaxyx.return_value = size
         def pick(keys):
