@@ -243,6 +243,13 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     assert not menu(screen, "mine")
     screen.getch.side_effect = [ord("j")] * 4 + [10]
     assert menu(screen) == "ai-model"
+    open_assistants = [curses.KEY_DOWN] * 5 + [10]
+    screen.getch.side_effect = open_assistants + [10]
+    assert menu(screen) == "codex"
+    screen.getch.side_effect = open_assistants + [curses.KEY_DOWN, 10]
+    assert menu(screen) == "claude"
+    screen.getch.side_effect = open_assistants + [27, 27]
+    assert not menu(screen)
     assert not set(ui["dashboard"]).intersection(ui["prompts"])
     assert "edit" not in ui["prompts"] and "agents" not in ui["tools"]
     with patch.dict(menu.__globals__, status_report=Mock(return_value=("summary", {})), panel=Mock()) as env:
@@ -358,6 +365,30 @@ with patch.dict(ui["run_selection"].__globals__, install=Mock(), run=Mock(), con
     env["run"].assert_called_once_with(ui["repo"] / "install.sh", "--update")
     env["confirm"].assert_not_called()
     call.assert_called_once_with([ui["repo"] / "setup-agents.sh", "configure", "workflow"])
+
+# Run interactive agents from another directory without contacting either service.
+import tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, PATH=folder), \
+     patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), \
+     patch("sys.argv", ["setup.py"]), patch.object(curses, "wrapper", side_effect=["codex", "claude", set()]) as choose:
+    for name in ("codex", "claude"):
+        stub = Path(folder) / name
+        stub.write_text('#!/bin/sh\ntest "$#" = 0 && pwd > "$0.cwd"\n')
+        stub.chmod(0o755)
+    previous = Path.cwd()
+    try:
+        os.chdir(folder)
+        assert ui["main"]() == 0
+    finally:
+        os.chdir(previous)
+    for name in ("codex", "claude"):
+        assert (Path(folder) / (name + ".cwd")).read_text().strip() == str(ui["repo"])
+    choose.assert_called_with(menu, None, "")
+    choose.side_effect = ["codex", None, set()]
+    (Path(folder) / "codex").unlink()
+    assert ui["main"]() == 0
+    assert "Install or update tools" in choose.call_args_list[-2].args[2]
 
 # Updates replace the running menu. Editors resume on the same row without stdin prompts.
 with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), patch("sys.argv", ["setup.py"]), \

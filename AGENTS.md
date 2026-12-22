@@ -18,6 +18,8 @@ Use the same read-only scan for V and U. Test missing and outdated tools, skippe
 
 Keep Zsh optional. Test setup-zsh.sh and terminal.zsh with a temporary HOME and ZDOTDIR. Never use live package managers or chsh in tests. Verify repeated updates, failed staging, alias and theme preservation, and both outcomes of the separate login-shell question. Never track startup files, command history or backups.
 
+Test both “Modify Chrinux with AI” choices with stub CLIs from outside the checkout. Run them in the checkout after curses releases the terminal. Preserve normal permission prompts and return home on exit.
+
 ## Personal Linux commands
 
 Test Chrome package selection with stub downloads and package managers. Keep browser installation opt-in.

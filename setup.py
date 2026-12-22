@@ -43,6 +43,11 @@ prompts = {
     "mine": ("PROMPT.md", "Codex and Claude preferences. Save and exit to publish publicly on GitHub."),
     "ai": ("AI_PROMPT.md", "Local ai modes. Save and exit to publish publicly on GitHub."),
 }
+assistants = {
+    "codex": ("Codex", "Open Codex in the Chrinux checkout. Exit Codex to return here."),
+    "claude": ("Claude Code", "Open Claude Code in the Chrinux checkout. Exit Claude to return here."),
+}
+submenus = {"tools": tools, "prompts": prompts, "assistants": assistants}
 
 
 dashboard = {
@@ -51,6 +56,7 @@ dashboard = {
     "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
     "status": ("Installation status", "See missing tools, available updates and prompt changes. Read only."),
     "ai-model": ("Choose local AI model", "See installed Ollama models, download more and set the default for ai."),
+    "assistants": ("Modify Chrinux with AI", "Choose Codex or Claude Code to edit Chrinux in this terminal."),
     "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
     "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
 }
@@ -258,6 +264,8 @@ def menu(screen, resume=None, notice=""):
             title = "Setup tools"
         elif options is prompts:
             title = "Prompts"
+        elif options is assistants:
+            title = dashboard["assistants"][0]
         elif options is not dashboard:
             title = "GitHub SSH key"
         description = options[keys[cursor]][1]
@@ -386,8 +394,8 @@ def menu(screen, resume=None, notice=""):
                 options, cursor = ssh_choices(), 0
             elif choice == "keep":
                 options, cursor = dashboard, 0
-            elif choice in ("tools", "prompts"):
-                options, cursor = (tools if choice == "tools" else prompts), 0
+            elif choice in submenus:
+                options, cursor = submenus[choice], 0
             else:
                 return choice
 
@@ -469,6 +477,18 @@ def main():
         resume, notice = None, ""
         if not selected:
             return 0
+        if isinstance(selected, str) and selected in assistants:
+            # Curses has released the terminal. Give the CLI the checkout and its normal permissions.
+            name = assistants[selected][0]
+            try:
+                run(selected)
+            except FileNotFoundError:
+                curses.wrapper(panel, f"{name} unavailable", f"Select {tools[selected][0]} under Install or update tools, then try again.")
+            except (OSError, subprocess.CalledProcessError) as error:
+                curses.wrapper(panel, f"{name} stopped", str(error))
+            except KeyboardInterrupt:
+                pass
+            continue
         if selected in ("mine", "ai"):
             resume = selected
             try:

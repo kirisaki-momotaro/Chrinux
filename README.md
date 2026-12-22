@@ -21,8 +21,11 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 | Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Reloads the menu automatically and preserves external commands and your overwrite setting. |
 | Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
 | Choose local AI model | List installed Ollama models, open Ollama or download a new model. Save the default for `ai` on this machine. |
+| Modify Chrinux with AI | Open Codex or Claude Code in the Chrinux checkout from any directory. Exit the assistant to return to the home menu. |
 | Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
 | Help and documentation (**?**) | Read this guide offline. Scroll with the arrows or Page Up/Down, jump between sections with [ and ], and press Esc to return. |
+
+If an assistant is missing, choose **Install or update tools** and select **Codex CLI** or **Claude Code**. The assistant uses its usual sign-in and permissions. You can ask it to edit files and run tests. Launching it does not commit or push anything. Restart Chrinux to load menu edits.
 
 ### Confirming changes
 
