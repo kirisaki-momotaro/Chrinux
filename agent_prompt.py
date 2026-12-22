@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -121,6 +122,10 @@ def configure(enabled):
 
 
 def git(*args):
+    if args[0] in ("pull", "fetch", "push"):
+        # Fail closed on unreachable remotes instead of waiting for credentials.
+        return subprocess.check_output(["git", *args], cwd=repo, text=True, timeout=45,
+                                       env=dict(os.environ, GIT_TERMINAL_PROMPT="0")).strip()
     return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
 
@@ -187,7 +192,55 @@ def file_diff(name):
     return git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", name)
 
 
-def publish(path):
+def private_email():
+    return all("@users.noreply.github.com>" in git("var", role)
+               for role in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"))
+
+
+def sync_editor(path):
+    """Only start Nano from a clean copy of the public branch."""
+    check_remote()
+    if git("status", "--porcelain", "--", path.name):
+        sys.exit(f"Review local changes to {path.name} first. Press D to see them.")
+    if not private_email():
+        sys.exit("Set a GitHub no-reply email for this checkout before auto-publishing.")
+    print("Checking GitHub access and syncing main...", flush=True)
+    git("pull", "--ff-only", "origin", "main")
+    base = git("rev-parse", "HEAD")
+    if base != git("rev-parse", "FETCH_HEAD"):
+        sys.exit("Local commits need review. No automatic push.")
+    # A public repository can be readable even when this account cannot push.
+    git("push", "--dry-run", "origin", "HEAD:refs/heads/main")
+    if path.is_symlink() or not path.is_file() or git("status", "--porcelain", "--", path.name):
+        sys.exit("Review the local prompt file before editing.")
+    return base
+
+
+def edit_shared(path):
+    """A saved edit publishes only the file opened in this session."""
+    before = path.read_bytes() if path.is_file() and not path.is_symlink() else None
+    base = sync_editor(path)
+    pulled = path.read_bytes() != before
+    subprocess.run(["bash", repo / "dependencies.sh", "editor"], check=True)
+    print(f"Saving and exiting publishes {path.name} publicly on GitHub.", flush=True)
+    subprocess.run(["nano", path], check=True)
+    if file_diff(path.name):
+        check_remote()
+        if path == ai_template:
+            subprocess.run([repo / "commands/ai", "--validate-prompt"], check=True)
+        if not publish(path, editor_base=base):
+            return
+    elif not pulled:
+        return
+    if path == ai_template:
+        subprocess.run([repo / "commands/ai", "--apply-prompt"], check=True)
+    else:
+        enabled = prompt_choices()
+        if "mine" in enabled:
+            refresh(enabled)
+
+
+def publish(path, *, editor_base=None):
     """Review one file and preserve unrelated staged work."""
     if path.is_symlink() or not path.is_file():
         sys.exit("Choose a regular file.")
@@ -203,7 +256,7 @@ def publish(path):
         sys.exit("Possible sensitive information. Review the file locally.")
     git("fetch", "origin", "main")
     base = git("rev-parse", "HEAD")
-    if base != git("rev-parse", "FETCH_HEAD"):
+    if base != git("rev-parse", "FETCH_HEAD") or (editor_base and editor_base != base):
         sys.exit("Local and remote main differ. Sync the checkout before publishing.")
     tracked = bool(git("ls-files", "--", name))
     if tracked:
@@ -216,21 +269,40 @@ def publish(path):
     if any(ord(char) < 32 and char not in "\n\t" for char in diff):
         sys.exit("Control characters in diff. Review the file locally.")
     details = f"Commit only {name} and push to the public Chrinux repository on GitHub (main). Anyone can read the content and commit metadata."
-    if any("@users.noreply.github.com>" not in git("var", role)
-           for role in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT")):
+    hidden_email = private_email()
+    if not hidden_email:
         details += " Your configured email will be public."
-    if not confirm("Publish to GitHub?", details + "\n\n" + diff):
+    if editor_base:
+        if path not in (personal, ai_template) or not tracked or not hidden_email:
+            sys.exit("Check the prompt and Git identity before publishing.")
+        print(diff, flush=True)
+    elif not confirm("Publish to GitHub?", details + "\n\n" + diff):
         return False
     if path.is_symlink() or path.read_bytes() != contents or git("rev-parse", "HEAD") != base:
         sys.exit("The checkout changed during review. Run the command again.")
     if not tracked:
         git("add", "--intent-to-add", "--", name)
     message = f"docs: Update {path.name}" if path in (personal, workflow, ai_template) else f"feat: Update {path.name} command"
+    if editor_base and not shutil.which("gitleaks"):
+        print("Gitleaks unavailable. Only built-in privacy checks ran.", file=sys.stderr)
+    elif editor_base:
+        # Scan the exact prompt in a temporary index, leaving other staged work alone.
+        with tempfile.TemporaryDirectory() as temp:
+            env = dict(os.environ, GIT_INDEX_FILE=str(Path(temp) / "index"))
+            for command in (["git", "read-tree", base], ["git", "add", "--", name],
+                            ["gitleaks", "git", "--pre-commit", "--redact", "--staged"]):
+                subprocess.run(command, cwd=repo, env=env, check=True)
+        if path.read_bytes() != contents or git("rev-parse", "HEAD") != base:
+            sys.exit("The checkout changed during the scan.")
     git("commit", "--only", "-m", message, "--", name)
     commit = git("rev-parse", "HEAD")
     if (git("rev-parse", commit + "^") != base or git("diff", "--name-only", base, commit) != name
             or subprocess.check_output(["git", "show", f"{commit}:{name}"], cwd=repo) != contents):
         sys.exit("Unexpected committed changes. Review the local commit before pushing.")
+    if editor_base:
+        check_remote()
+        if git("log", "-1", "--format=%ae%n%ce", commit).count("@users.noreply.github.com") != 2:
+            sys.exit("Review the local commit identity before pushing.")
     git("push", "origin", commit + ":refs/heads/main")
     print("Published", commit[:8])
     return True
@@ -268,10 +340,10 @@ def project():
 
 
 def main(args):
-    if args in (["ai"], ["apply-ai"]):
-        if args != ["apply-ai"]:
-            subprocess.run(["bash", repo / "dependencies.sh", "editor"], check=True)
-            subprocess.run(["nano", ai_template], check=True)
+    if args in (["mine"], ["--shared"], ["ai"]):
+        edit_shared(ai_template if args == ["ai"] else personal)
+        return
+    if args == ["apply-ai"]:
         if confirm("Install ai prompt?", "Apply AI_PROMPT.md to all four ai modes on this machine? An existing prompt file is backed up locally. No leaves your checkout edits in place. Nothing is pushed."):
             subprocess.run([repo / "commands/ai", "--apply-prompt"], check=True)
         return
@@ -281,8 +353,8 @@ def main(args):
     if args[:1] == ["configure"] and set(args[1:]) <= prompt_names.keys():
         configure(set(args[1:]))
         return
-    if args in (["edit"], ["--shared"], ["mine"], ["workflow"]):
-        target = {"edit": private, "workflow": workflow}.get(args[0], personal)
+    if args in (["edit"], ["workflow"]):
+        target = private if args == ["edit"] else workflow
         if target == private:
             private.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             private.touch(mode=0o600, exist_ok=True)
@@ -326,5 +398,5 @@ def main(args):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except (OSError, EOFError, UnicodeError, subprocess.CalledProcessError) as error:
+    except (OSError, EOFError, UnicodeError, subprocess.SubprocessError) as error:
         sys.exit(f"Chrinux: {error}")

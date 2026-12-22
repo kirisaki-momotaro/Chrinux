@@ -211,6 +211,9 @@ def choose(current, installed):
 
 
 def main(args):
+    if args == ["--validate-prompt"]:
+        prompt_body()
+        return
     if args == ["--prompt-status"]:
         # Compare as text. Never execute a local prompt during a status check.
         if not prompts.exists():

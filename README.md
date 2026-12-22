@@ -17,8 +17,8 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 | Home menu | What it does |
 | --- | --- |
 | Install or update tools | Press **U** to review and install missing tools and updates together. For manual selection, use Space to toggle tools and prompts, then Enter to apply. **Commands + tldr + Nano** and **Chrinux workflow** start checked on new machines. |
-| Prompts (**p**) | Edit any of the three prompt templates in Nano, pull updates, review a publication or adapt the current project. |
-| Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Preserves external command conflicts and your overwrite setting. |
+| Prompts (**p**) | Open PROMPT.md or AI_PROMPT.md. Saved edits publish to public GitHub on exit. |
+| Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Reloads the menu automatically and preserves external commands and your overwrite setting. |
 | Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
 | Choose ai model | List installed Ollama models, open Ollama or download a new model. Save the default for `ai` on this machine. |
 | Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
@@ -27,11 +27,11 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 
 ### Confirming changes
 
-Dialogs start with **No** selected. Use **Left/Right** or **Tab** to choose, then **Enter** to confirm. **y** accepts immediately. **n** and **Esc** choose No. Scroll long previews with the arrows or Page Up/Down. After an action, press Enter to return to the menu or type q and press Enter to quit.
+Dialogs start with **No** selected. Use **Left/Right** or **Tab** to choose, then **Enter** to confirm. **y** accepts immediately. **n** and **Esc** choose No. Scroll long previews with the arrows or Page Up/Down. Prompt editors return directly to Prompts. After other installers, press Enter to return or type q and press Enter to quit.
 
 **Overwrite existing commands?** appears when you run command setup. **No** installs missing commands only. **Yes** refreshes managed commands and tldr, and gives them priority over matching aliases and functions in new shells. To change only prompt settings, leave tools unchecked, highlight either prompt and press Enter.
 
-Before a push, review the complete diff in the dialog. Confirming creates a public commit and pushes it to main. Declining leaves the edits local.
+For manual publication, review the complete diff in the dialog. Confirming creates a public commit and pushes it to main. Declining leaves the edits local.
 
 ### GitHub access and privacy
 
@@ -127,28 +127,22 @@ Chrinux remembers both settings in `~/.config/chrinux/enabled-prompts` (respects
 | Codex | `~/.codex/AGENTS.md`, or an existing nonempty `AGENTS.override.md`. Respects `CODEX_HOME`. |
 | Claude Code | `~/.claude/CLAUDE.md`. Respects `CLAUDE_CONFIG_DIR`. |
 
-### Edit, sync and adapt your prompt
+### Edit shared prompts
 
-Run **`chrinux` and press `p`** for **Prompts**. Use the arrow keys and Enter to choose one action. Press `p` again to return home. The prompt menu runs independently of pending installation selections.
+Press **P** and choose a file. **Enter** pulls GitHub main with a fast-forward and checks write access before opening Nano. **D** reviews local changes for the highlighted file, even offline. **Esc** returns home.
 
-| Action | Terminal shortcut | What changes |
+| File | Terminal shortcut | Applied when the selected file changes on pull or push |
 | --- | --- | --- |
-| Edit Chrinux workflow | `chrinux prompt workflow` | Opens [WORKFLOW.md](WORKFLOW.md). Keep `{{CHRINUX_REPO}}` so installation fills in the local path. |
-| Edit My prompts | `chrinux prompt mine` | Opens [PROMPT.md](PROMPT.md) for your general preferences. |
-| Edit ai prompt | `chrinux prompt ai` | Opens [AI_PROMPT.md](AI_PROMPT.md) in Nano. Confirm to install the four modes locally. |
-| Install ai prompt | `chrinux prompt apply-ai` | Apply the current template after pulling updates. Keeps a local backup of changed prompts. |
-| Publish ai prompt | `chrinux prompt push-ai` | Review and confirm a public push of AI_PROMPT.md only. |
-| Pull prompt updates | `chrinux prompt pull` | Updates the checkout and reapplies enabled Codex and Claude rules. Use Install ai prompt separately for Ollama. |
-| Publish Chrinux workflow | `chrinux prompt push-workflow` | Review and confirm a public push of WORKFLOW.md only. |
-| View PROMPT.md diff | Menu only | Review staged and unstaged changes since the last local commit. Use Up/Down to scroll, bracket keys to jump between changes and Esc to return. |
-| Publish My prompts | `chrinux prompt push` | Review and confirm a public push of PROMPT.md only. |
-| Adapt current project | `chrinux project` | Previews local guidance based on known build files in the current Git root, frontend and backend. On approval, updates marked instructions in AGENTS.md and imports them from CLAUDE.md. No project commit or push. |
+| [PROMPT.md](PROMPT.md) | `chrinux prompt mine` | Refreshes enabled Codex and Claude preferences when **My prompts** is on. New agent sessions load them. |
+| [AI_PROMPT.md](AI_PROMPT.md) | `chrinux prompt ai` | Updates the four local ai modes and backs up any previous prompt. |
 
-For example, run `chrinux prompt mine`, add “Show the test command after each bug fix”, then press Ctrl+O, Enter and Ctrl+X. Chrinux reapplies an enabled prompt when Nano exits. Editing a disabled prompt leaves it off. Restart agent sessions to load changes. Run `chrinux prompt push` to publish this change, then `chrinux prompt pull` on your other machines.
+**Saving and exiting Nano automatically commits and pushes that file to public GitHub main.** Review your edits before saving. Exit without saving to leave Git unchanged. A GitHub no-reply email is required. Offline access, existing edits to that file, local commits ahead of GitHub or failed access checks block the editor. Automatic checks cannot detect every private detail.
+
+If the push fails, your changes stay local. Check `git status` and `git log origin/main..HEAD` before retrying. Chrinux never force-pushes. Edits made outside these editors stay local until you explicitly publish them with `chrinux prompt push` or `chrinux prompt push-ai`. Use `chrinux prompt pull` to refresh enabled agent rules and `chrinux prompt apply-ai` to install the ai template manually. Project guidance remains available via `chrinux project`.
 
 For machine-only rules, edit `~/.config/chrinux/preferences.md` in Nano (under `XDG_CONFIG_HOME` if set), then enable **My prompts** in setup or, if already enabled, run `chrinux prompt apply`. The existing `chrinux prompt` shortcut still opens that file and applies edits if **My prompts** is enabled. Both agents can read these rules. Chrinux excludes them from Git.
 
-Global preferences ask agents to inspect each project's actual layout and test commands. The optional project preview uses local filename checks and works offline. It leaves your private additions out of project files. Keep credentials and sensitive infrastructure details out of all prompts. Each prompt push checks for common credential patterns and personal home paths. Review the diff before confirming.
+Global preferences ask agents to inspect each project's actual layout and test commands. The optional project preview uses local filename checks and works offline. It leaves your private additions out of project files. Keep credentials and sensitive infrastructure details out of all prompts. Each prompt push checks for common credential patterns and personal home paths. Review all shared text before saving.
 
 ### Verify the command workflow
 
@@ -188,8 +182,8 @@ Command setup offers to choose the default model. To switch later, select **Choo
 - The picker highlights your current model. Use **Up/Down** or **j/k** to move, **Enter** to select, or **Esc** or **q** to leave without changing it. **Home/End** jump to the first or last item. Numbered input remains available for scripts and basic terminals.
 - Use **o** to open the Ollama menu and refresh the list on return. Use **d** to type a model tag. Enter reviews the download and Esc returns to the list. Downloads ask for confirmation. A failed download leaves the existing default intact.
 - Normal questions keep using the saved model. If the model is missing, interactive questions offer the picker. Use `ai -m MODEL question` for a single request. Scripts should set a default first.
-- The model stays in `~/.config/ai/config`. **Prompts → Edit ai prompt** changes the checkout template, never the model selection. Keep the four headings for normal, verbose, command and explanation mode. Text is quoted before installation so shell syntax stays literal.
-- Fresh installs initialize `~/.config/ai/prompts` from AI_PROMPT.md. An existing file is preserved until you confirm replacement. Backups are named `prompts.backup-*` in the same folder. Both files respect `XDG_CONFIG_HOME`. **Publishing always takes a separate action** for each template. Never put personal data in a repo template.
+- The model stays in `~/.config/ai/config`. **Prompts → AI_PROMPT.md** changes the checkout template, never the model selection. Keep the four headings for normal, verbose, command and explanation mode. Text is quoted before installation so shell syntax stays literal.
+- Fresh installs initialize `~/.config/ai/prompts` from AI_PROMPT.md. Saving a shared ai edit replaces the local prompt after publication. Backups are named `prompts.backup-*` in the same folder. Both files respect `XDG_CONFIG_HOME`. Never put personal data in a repo template.
 
 ### First use of ai
 

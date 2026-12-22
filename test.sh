@@ -202,17 +202,20 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     screen.getch.side_effect = [ord(" "), ord("q")]
     assert not menu(screen)
     screen.getch.side_effect = [ord("p"), ord("k"), 10]
-    assert menu(screen) == "project"
+    assert menu(screen) == "ai"
     screen.getch.side_effect = [ord("s"), ord("k"), 10]
     assert menu(screen) == "ssh:default"
     screen.getch.side_effect = [ord("k"), 10]
     assert menu(screen) == "publish-command"
     screen.getch.side_effect = [ord("j"), 10, 10]
-    assert menu(screen) == "workflow"
-    screen.getch.side_effect = [ord("p"), ord("j"), 10]
     assert menu(screen) == "mine"
-    screen.getch.side_effect = [ord("p"), ord("j"), ord("j"), 10]
+    assert list(ui["prompts"]) == ["mine", "ai"]
+    screen.getch.side_effect = [ord("p"), curses.KEY_DOWN, 10]
     assert menu(screen) == "ai"
+    screen.getch.side_effect = [10]
+    assert menu(screen, "ai") == "ai"
+    screen.getch.side_effect = [27, ord("q")]
+    assert not menu(screen, "mine")
     screen.getch.side_effect = [ord("j")] * 4 + [10]
     assert menu(screen) == "ai-model"
     assert not set(ui["dashboard"]).intersection(ui["prompts"])
@@ -241,8 +244,8 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
             env["file_diff"].return_value = changes
             box.reset_mock()
             box.getch.side_effect = [curses.KEY_DOWN, curses.KEY_END, 27]
-            screen.getch.side_effect = [ord("p")] + [ord("j")] * list(ui["prompts"]).index("diff") + [10, curses.KEY_DOWN, 10]
-            assert menu(screen) == "push"  # Esc returns to the preview row, one above Publish.
+            screen.getch.side_effect = [ord("p"), ord("d"), curses.KEY_DOWN, 10]
+            assert menu(screen) == "ai"
             env["file_diff"].assert_called_with("PROMPT.md")
             rows = [call.args[2] for call in box.addnstr.call_args_list]
             if changes:
@@ -331,6 +334,20 @@ with patch.dict(ui["run_selection"].__globals__, install=Mock(), run=Mock(), con
     env["confirm"].assert_not_called()
     call.assert_called_once_with([ui["repo"] / "setup-agents.sh", "configure", "workflow"])
 
+# Updates replace the running menu. Editors resume on the same row without stdin prompts.
+with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), patch("sys.argv", ["setup.py"]), \
+     patch.dict(ui["main"].__globals__, edit_shared=Mock(), run_selection=Mock(return_value=0)) as env, \
+     patch.object(curses, "wrapper", side_effect=["ai", "update", set()]) as choose, patch("os.execv", side_effect=SystemExit(0)) as restart, \
+     patch("builtins.input", side_effect=AssertionError("Unexpected pause")):
+    try:
+        ui["main"]()
+    except SystemExit as exit_status:
+        assert exit_status.code == 0
+    env["edit_shared"].assert_called_once_with(ui["ai_template"])
+    assert choose.call_args_list[1].args[1] == "ai"
+    launcher = ui["repo"] / "chrinux-setup"
+    restart.assert_called_once_with(launcher, [str(launcher)])
+
 publish = runpy.run_path("agent_prompt.py")["publish"]
 candidate = Path(os.environ["HOME"]) / "example"
 candidate.write_text("password = example")
@@ -346,6 +363,74 @@ PY
 [[ ! -e $bin/myip && ! -e $bin/tldr ]]
 [[ $(wc -l < "$HOME/.bashrc") == 2 ]]
 export PATH="$bin:$PATH"
+# Exercise both public editors with a local bare remote and no real network access.
+(
+    export HOME="$sandbox/sync" XDG_CONFIG_HOME="$sandbox/sync/config"
+    export CODEX_HOME="$HOME/codex" CLAUDE_CONFIG_DIR="$HOME/claude"
+    mkdir -p "$HOME/checkout/commands"
+    cp agent_prompt.py terminal_ui.py dependencies.sh AI_PROMPT.md "$HOME/checkout/"
+    cp commands/ai "$HOME/checkout/commands/"
+    cd "$HOME/checkout"
+    export PATH="$HOME:$PATH" GIT_SSH_COMMAND="$HOME/ssh" GIT_SSH_VARIANT=ssh
+    export GIT_AUTHOR_NAME=fixture GIT_COMMITTER_NAME=fixture
+    export GIT_AUTHOR_EMAIL=fixture@users.noreply.github.com GIT_COMMITTER_EMAIL=fixture@users.noreply.github.com
+    cat > "$HOME/ssh" <<'STUB'
+#!/bin/bash
+case ${*: -1} in
+    git-upload-pack*) exec git upload-pack "$HOME/remote" ;;
+    git-receive-pack*) [[ ! -e $HOME/offline ]] && exec git receive-pack "$HOME/remote" ;;
+esac
+exit 1
+STUB
+    cat > "$HOME/nano" <<'STUB'
+#!/bin/bash
+echo "$1" >> "$HOME/opened"
+if [[ -n $EDIT ]]; then echo "$EDIT" >> "$1"; fi
+STUB
+    cat > "$HOME/gitleaks" <<'STUB'
+#!/bin/bash
+[[ $* == "git --pre-commit --redact --staged" && ! -e $HOME/block ]] || exit 1
+git diff --cached --name-only > "$HOME/scanned"
+STUB
+    chmod +x "$HOME/ssh" "$HOME/nano" "$HOME/gitleaks"
+    git init -q -b main
+    echo initial > PROMPT.md
+    git add PROMPT.md AI_PROMPT.md
+    git commit -qm initial
+    git clone -q --bare . "$HOME/remote"
+    git remote add origin git@github.com:kirisaki-momotaro/chrinux-linux-setup-cli.git
+    git clone -q "$HOME/remote" "$HOME/peer"
+    echo upstream >> "$HOME/peer/PROMPT.md"
+    git -C "$HOME/peer" commit -qam upstream
+    git -C "$HOME/peer" push -q origin main
+    echo unrelated > other
+    git add other
+    touch "$HOME/offline"
+    if python3 -B agent_prompt.py mine 2>/dev/null; then exit 1; fi
+    [[ ! -e $HOME/opened ]]
+    rm "$HOME/offline"
+    grep -Fxq upstream PROMPT.md
+    EDIT=changed python3 -B agent_prompt.py mine
+    [[ $(<"$HOME/scanned") == PROMPT.md && $(git diff --cached --name-only) == other ]]
+    [[ $(git --git-dir="$HOME/remote" log -1 --format=%s) == "docs: Update PROMPT.md" ]]
+    EDIT=example python3 -B agent_prompt.py ai
+    [[ $(<"$HOME/scanned") == AI_PROMPT.md && $(commands/ai --prompt-status) == "Up to date" ]]
+    before=$(git rev-parse HEAD)
+    python3 -B agent_prompt.py ai
+    touch "$HOME/block"
+    if EDIT=blocked python3 -B agent_prompt.py mine 2>/dev/null; then exit 1; fi
+    if EDIT=unexpected python3 -B agent_prompt.py mine 2>/dev/null; then exit 1; fi
+    [[ $(tail -1 PROMPT.md) == blocked && $(git rev-parse HEAD) == "$before" ]]
+    [[ $(git --git-dir="$HOME/remote" rev-parse main) == "$before" ]]
+    rm "$HOME/block"
+    printf '#!/bin/sh\nexit 1\n' > "$HOME/remote/hooks/pre-receive"
+    chmod +x "$HOME/remote/hooks/pre-receive"
+    if EDIT=retained python3 -B agent_prompt.py ai 2>/dev/null; then exit 1; fi
+    [[ $(git rev-parse HEAD^) == "$before" && $(tail -1 AI_PROMPT.md) == retained ]]
+    [[ $(git --git-dir="$HOME/remote" rev-parse main) == "$before" ]]
+    if EDIT=unexpected python3 -B agent_prompt.py ai 2>/dev/null; then exit 1; fi
+    [[ $(tail -1 AI_PROMPT.md) == retained ]]
+)
 # Exercise real GNOME settings in a file under the temporary HOME.
 if command -v gsettings >/dev/null && GSETTINGS_BACKEND=keyfile gsettings get org.gnome.shell.keybindings show-screenshot-ui &>/dev/null; then
     GSETTINGS_BACKEND=keyfile python3 -B - <<'PY'
@@ -392,10 +477,7 @@ case "$1" in
     *) exit 1 ;;
 esac
 STUB
-    printf '#!/bin/sh\necho "$1" > "$HOME/editor-path"\n' > "$sandbox/nano"
-    chmod +x "$sandbox/nano" "$sandbox/ollama"
-    chrinux prompt ai <<< n
-    [[ $(<"$HOME/editor-path") == "$PWD/AI_PROMPT.md" ]]
+    chmod +x "$sandbox/ollama"
     ai --choose-model <<< 2 2>"$HOME/menu"
     grep -Fq 'first:1b  [current]' "$HOME/menu"
     grep -Fxq 'AI_MODEL="second:latest" # my pick' "$config"

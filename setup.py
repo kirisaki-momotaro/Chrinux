@@ -11,7 +11,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-from agent_prompt import file_diff, prompt_choices, prompt_names
+from agent_prompt import ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
 from terminal_ui import confirm, panel, setup_keyboard
 from tool_status import status_report
 
@@ -40,22 +40,14 @@ tools = {
     "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }
 prompts = {
-    "workflow": ("Edit Chrinux workflow", "Edit how agents add commands and update the repo. Keep {{CHRINUX_REPO}}."),
-    "mine": ("Edit My prompts", "Edit my coding and reply preferences in Nano. Keep personal data out."),
-    "ai": ("Edit ai prompt", "Edit AI_PROMPT.md in Nano and apply locally. Publishing is separate."),
-    "apply-ai": ("Install ai prompt", "Apply the repo template to ai and back up your previous prompts locally."),
-    "pull": ("Pull prompt updates", "Pull GitHub updates and reapply only enabled prompts to both agents."),
-    "push-workflow": ("Publish Chrinux workflow", "Review WORKFLOW.md and confirm before publishing it publicly on GitHub."),
-    "diff": ("View PROMPT.md diff", "Compare My prompts with the last local commit. Nothing is published."),
-    "push": ("Publish My prompts", "Review PROMPT.md and confirm before publishing it publicly on GitHub."),
-    "push-ai": ("Publish ai prompt", "Review AI_PROMPT.md and confirm before publishing it publicly on GitHub."),
-    "project": ("Adapt current project", "Preview rules for this Git project. Save locally after confirmation."),
+    "mine": ("PROMPT.md", "Codex and Claude preferences. Save and exit to publish publicly on GitHub."),
+    "ai": ("AI_PROMPT.md", "Local ai modes. Save and exit to publish publicly on GitHub."),
 }
 
 
 dashboard = {
     "tools": ("Install or update tools", "Press U to review missing tools, updates and prompt changes together."),
-    "prompts": ("Prompts", "Edit Chrinux workflow, My prompts or the ai prompt. Push separately."),
+    "prompts": ("Prompts", "Open the latest prompt from GitHub. Saved edits publish publicly."),
     "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
     "status": ("Installation status", "See missing tools, available updates and prompt changes. Read only."),
     "ai-model": ("Choose ai model", "See installed Ollama models, download more and set the default for ai."),
@@ -208,7 +200,7 @@ def mascot(screen, top, left, sprite, style, color):
             screen.addstr(top + row // 2, left + column, char, paint)
 
 
-def menu(screen):
+def menu(screen, resume=None, notice=""):
     setup_keyboard()
     color = curses.has_colors() and not os.getenv("NO_COLOR")
     if color:
@@ -220,7 +212,7 @@ def menu(screen):
     lilac = style("lilac") | curses.A_BOLD
 
 
-    options = dashboard
+    options = prompts if resume else dashboard
     bindings = screenshot_bindings()
     screenshot_status = "GNOME only"
     if bindings is not None:
@@ -236,7 +228,7 @@ def menu(screen):
     selected = set() if installed["commands"] else {"commands"}
     initial_prompts = prompt_choices()
     enabled = initial_prompts.copy()
-    cursor = 0
+    cursor = list(prompts).index(resume) if resume else 0
     while True:
         checklist = options is tools
         keys = list(options)
@@ -289,6 +281,8 @@ def menu(screen):
         for index, detail in enumerate(details):
             line(start + index, " " + detail, style("cream"))
         status = f"Tools {len(selected)}  Prompts {len(enabled)}" if checklist else f"{cursor + 1} of {len(keys)}"
+        if options is prompts:
+            status = notice or "Enter sync + edit   D view diff"
         line(first_row - 1, " " + status, style("honey"))
         visible = min(12, height - first_row - 2)
         first = max(0, cursor - visible + 1)
@@ -357,6 +351,17 @@ def menu(screen):
             panel(screen, "Chrinux guide", guide.replace("**", "").replace("`", ""))
             screen.clear()
             continue
+        if options is prompts and key in (ord("d"), ord("D")):
+            name = prompts[keys[cursor]][0]
+            try:
+                changes = file_diff(name) or f"No changes to {name}."
+            except (OSError, UnicodeError, subprocess.CalledProcessError):
+                changes = "Could not read the diff. Check your local Git checkout."
+            if any(ord(char) < 32 and char not in "\n\t" for char in changes):
+                changes = "Control characters in diff. Review the file locally."
+            panel(screen, name + " diff", changes, diff=True)
+            screen.clear()
+            continue
         if key == 27:
             options, cursor = dashboard, 0
         elif key in (ord("s"), ord("S")):
@@ -378,16 +383,7 @@ def menu(screen):
                     selected.add(keys[cursor])
                 return selected | enabled | {"configure"}
             choice = keys[cursor]
-            if choice == "diff":
-                try:
-                    changes = file_diff("PROMPT.md") or "No changes to PROMPT.md."
-                except (OSError, UnicodeError, subprocess.CalledProcessError):
-                    changes = "Could not read the diff. Check your local Git checkout."
-                if any(ord(char) < 32 and char not in "\n\t" for char in changes):
-                    changes = "Control characters in diff. Review the file locally."
-                panel(screen, "PROMPT.md diff", changes, diff=True)
-                screen.clear()
-            elif choice == "ssh":
+            if choice == "ssh":
                 options, cursor = ssh_choices(), 0
             elif choice == "keep":
                 options, cursor = dashboard, 0
@@ -468,13 +464,28 @@ def main():
     local_bin = str(prefix / "bin")
     original_path = os.environ["PATH"]
     os.environ["CHRINUX_MENU"] = "yes"
+    resume, notice = None, ""
     while True:
-        selected = curses.wrapper(menu)
+        selected = curses.wrapper(menu, resume, notice)
+        resume, notice = None, ""
         if not selected:
             return 0
+        if selected in ("mine", "ai"):
+            resume = selected
+            try:
+                edit_shared(personal if selected == "mine" else ai_template)
+                notice = "In sync with GitHub   D view diff"
+            except SystemExit as error:
+                curses.wrapper(panel, "Prompt sync stopped", str(error))
+            except (OSError, subprocess.SubprocessError, UnicodeError):
+                curses.wrapper(panel, "Prompt sync stopped", "Check GitHub access, Git status and local files. Saved edits stay local if the push failed.")
+            continue
         os.environ["PATH"] = local_bin + ":" + original_path
         result = run_selection(selected, local_bin, original_path)
         os.environ["PATH"] = original_path
+        if selected == "update" and result == 0:
+            # Replace this process so updated Python modules and menus load together.
+            os.execv(repo / "chrinux-setup", [str(repo / "chrinux-setup")])
         if selected == "ai-model" and result == 0:
             continue
         if input("\nEnter: back to menu    q: quit  ").strip().lower() == "q":
