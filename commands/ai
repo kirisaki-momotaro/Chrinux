@@ -103,12 +103,21 @@ def ensure_ollama():
     with (root / "ollama.log").open("a") as log:
         subprocess.Popen(["ollama", "serve"], stdin=subprocess.DEVNULL, stdout=log,
                          stderr=log, start_new_session=True)
-    for _ in range(20):
-        time.sleep(0.5)
-        try:
-            return installed_models()
-        except subprocess.CalledProcessError:
-            continue
+    # Keep piped AI output free of terminal controls and status text.
+    from contextlib import nullcontext
+    loading = nullcontext()
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(suite))
+        from terminal_ui import prompt_tape
+        loading = prompt_tape("OLLAMA", "Starting the local model service...", scene="tea")
+    with loading:
+        for _ in range(20):
+            time.sleep(0.5)
+            try:
+                return installed_models()
+            except subprocess.CalledProcessError:
+                continue
     sys.exit(f"ai: could not start Ollama. See {root}/ollama.log")
 
 

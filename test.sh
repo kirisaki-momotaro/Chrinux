@@ -173,10 +173,17 @@ with patch.dict(ui["offer_default_zsh"].__globals__, confirm=Mock(), run=Mock())
     ui["offer_default_zsh"]()
     assert env["confirm"].call_count == 2
 
-# The cassette must leave the terminal usable even if Git is interrupted.
+# The prompt animations must leave the terminal usable even if Git is interrupted.
 import io
 import os
-from terminal_ui import prompt_tape
+import re
+from terminal_ui import prompt_tape, transfer_scene
+
+for scene in ("train", "cassette", "rocket", "update", "cat", "sushi", "tea"):
+    title, art = transfer_scene(scene, 0)
+    assert len(art) == 7 and art != transfer_scene(scene, 5)[1]
+    for tick in range(36):
+        assert [len(row) for row in transfer_scene(scene, tick)[1]] == [len(art[0])] * 7
 
 output = io.StringIO()
 with patch("sys.stdout", output):
@@ -194,7 +201,18 @@ for size in [(50, 21), (80, 27)]:
             pass
         frame = "".join(call.args[0] for call in out.write.call_args_list)
         assert "AI_PROMPT.md" in frame and "publishes publicly" in frame
-        assert not any(code in frame for code in ("\033[91m", "\033[92m", "\033[93m")) and frame.endswith("\033[?25h\033[?1049l")
+        assert "║音║" in frame and "║渋║" in frame
+        assert not re.search(r"\x1b\[[0-9;]+m", frame) and frame.endswith("\033[?25h\033[?1049l")
+
+# The status dialog redefines pairs 58–62. Neither portrait can borrow them.
+with patch.object(curses, "COLORS", 256, create=True), patch.object(curses, "init_pair") as init, \
+     patch.object(curses, "color_pair", side_effect=lambda n: n):
+    palette = ui["terminal_palette"](True)
+    portrait = Mock(encoding="UTF-8")
+    ui["mascot"](portrait, 0, 0, ui["SPANIEL"], palette, True)
+    ui["lucky_cat"](portrait, 0, 0, 3, palette)
+    palette("ink", "cream")
+    assert not {call.args[0] for call in init.call_args_list}.intersection(range(58, 63))
 
 screen = Mock()
 screen.getmaxyx.return_value = (24, 80)
@@ -203,9 +221,22 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     for size, title in [((21, 50), " CHRINUX SETUP"), ((27, 80), " " + ui["WORDMARK"][0])]:
         screen.getmaxyx.return_value = size
         screen.addnstr.reset_mock()
+        screen.addstr.reset_mock()
         screen.getch.side_effect = [ord("q")]
         assert not menu(screen)
         assert any(call.args[2] == title for call in screen.addnstr.call_args_list)
+        painted = [call.args[2] for call in screen.addstr.call_args_list]
+        width = 50 if size[1] == 50 else 74
+        assert "╔" + "═" * (width - 2) + "╗" in painted
+        assert "╚" + "═" * (width - 2) + "╝" in painted
+        assert painted.count("║") == 2 * len(ui["dashboard"])
+        assert any("▄▄█" in call.args[2] for call in screen.addnstr.call_args_list)
+        assert any("▀▀█" in call.args[2] for call in screen.addnstr.call_args_list)
+    # A key during the bounce is handled immediately and dialogs get blocking input.
+    screen.getch.side_effect = [-1, curses.KEY_DOWN, 10, 10]
+    assert menu(screen) == "mine"
+    screen.timeout.assert_called_with(-1)
+    assert any(call.args[2].startswith("█▀") for call in screen.addstr.call_args_list)
     screen.getmaxyx.return_value = (24, 80)
     settings = {"configure", "mine", "workflow"}
     screen.getch.side_effect = [10, curses.KEY_DOWN, ord(" "), 10]
@@ -404,7 +435,16 @@ with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", re
     launcher = ui["repo"] / "chrinux-setup"
     restart.assert_called_once_with(launcher, [str(launcher)])
 
-publish = runpy.run_path("agent_prompt.py")["publish"]
+# Only the confirmed update pull gets the KOUSHIN sign. Leave the installer interactive.
+agent = runpy.run_path("agent_prompt.py")
+with patch.dict(agent["main"].__globals__, check_remote=Mock(), confirm=Mock(return_value=True),
+                git=Mock(), prompt_tape=Mock()) as env, patch("subprocess.run") as installer:
+    agent["main"](["update"])
+    assert env["prompt_tape"].call_args.kwargs["scene"] == "update"
+    env["git"].assert_called_once_with("pull", "--ff-only", "origin", "main", progress=env["prompt_tape"].return_value)
+    installer.assert_called_once_with([ui["repo"] / "install.sh", "--update"], cwd=ui["repo"], check=True)
+
+publish = agent["publish"]
 candidate = Path(os.environ["HOME"]) / "example"
 candidate.write_text("password = example")
 publish.__globals__["repo"] = candidate.parent
@@ -524,7 +564,9 @@ fi
     cat > "$sandbox/ollama" <<'STUB'
 #!/usr/bin/env bash
 case "$1" in
+    serve) touch "$HOME/running"; exit 0 ;;
     list)
+        if [[ -e $HOME/start-cold && ! -e $HOME/running ]]; then exit 1; fi
         echo "NAME ID SIZE MODIFIED"
         echo "first:1b ab 1 GB now"
         echo "second:latest cd 2 GB now"
@@ -536,7 +578,9 @@ case "$1" in
 esac
 STUB
     chmod +x "$sandbox/ollama"
-    ai --choose-model <<< 2 2>"$HOME/menu"
+    touch "$HOME/start-cold"
+    ai --choose-model <<< 2 > "$HOME/ai-output" 2>"$HOME/menu"
+    [[ -e $HOME/running && ! -s $HOME/ai-output ]]
     grep -Fq 'first:1b  [current]' "$HOME/menu"
     grep -Fxq 'AI_MODEL="second:latest" # my pick' "$config"
     grep -Fxq '# keep this' "$config"

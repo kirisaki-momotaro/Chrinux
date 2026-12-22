@@ -213,7 +213,7 @@ def sync_editor(path):
     if not private_email():
         sys.exit("Set a GitHub no-reply email for this checkout before auto-publishing.")
     git("pull", "--ff-only", "origin", "main",
-        progress=prompt_tape(path.name, "Loading from GitHub main...", editing=True))
+        progress=prompt_tape(path.name, "Loading from GitHub main...", editing=True, scene="train"))
     base = git("rev-parse", "HEAD")
     if base != git("rev-parse", "FETCH_HEAD"):
         sys.exit("Local commits need review. No automatic push.")
@@ -315,7 +315,7 @@ def publish(path, *, editor_base=None):
         if git("log", "-1", "--format=%ae%n%ce", commit).count("@users.noreply.github.com") != 2:
             sys.exit("Review the local commit identity before pushing.")
     git("push", "origin", commit + ":refs/heads/main",
-        progress=prompt_tape(name, "Pushing to public GitHub main...") if prompt else None)
+        progress=prompt_tape(name, "Pushing to public GitHub main...", scene="rocket") if prompt else None)
     print("Published", commit[:8])
     return True
 
@@ -398,8 +398,11 @@ def main(args):
             details += "Refresh enabled prompts for both agents on this machine."
         if not confirm("Pull Chrinux updates?", details):
             return
-        git("pull", "--ff-only", "origin", "main",
-            progress=prompt_tape("PROMPTS", "Syncing from GitHub main...") if args == ["pull"] else None)
+        if args == ["update"]:
+            progress = prompt_tape("KOUSHIN", "Updating Chrinux from GitHub...", scene="update")
+        else:
+            progress = prompt_tape("PROMPTS", "Syncing from GitHub main...", scene="train")
+        git("pull", "--ff-only", "origin", "main", progress=progress)
         if args == ["update"]:
             subprocess.run([repo / "install.sh", "--update"], cwd=repo, check=True)
             return

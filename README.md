@@ -12,13 +12,13 @@ cd ~/chrinux-linux-setup-cli
 ./chrinux-setup
 ~~~
 
-Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a chestnut cocker spaniel. A plain title replaces the wordmark when space or character support is limited. The portrait shows a close-up of the spaniel’s nose and long ears against a red and white blanket. A smaller version fits short terminals. Use **Up/Down** or **j/k** to move, **Home/End** to jump, **Enter** to choose, **Esc** to go back and **q** to quit. The text beside the dog explains the highlighted option. Press **?** for the offline guide from any menu. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome. Menus and dialogs wait 40 ms to distinguish Esc from arrow keys. Set `ESCDELAY` in milliseconds to override this on slow connections.
+Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a chestnut cocker spaniel. A plain title replaces the wordmark when space or character support is limited. A slim wooden frame surrounds the menu options below the portrait. A smaller version fits short terminals. Use **Up/Down** or **j/k** to move, **Home/End** to jump, **Enter** to choose, **Esc** to go back and **q** to quit. The dog explains the highlighted option in a rounded pixel speech bubble. Press a key at any time to skip the animation. Press **?** for the offline guide from any menu. Use a terminal at least 50 columns wide and 21 lines high. Set `NO_COLOR=1` for monochrome. Menus and dialogs wait 40 ms to distinguish Esc from arrow keys. Set `ESCDELAY` in milliseconds to override this on slow connections.
 
 | Home menu | What it does |
 | --- | --- |
 | Install or update tools | Press **U** to review and install missing tools and updates together. For manual selection, use Space to toggle tools and prompts, then Enter to apply. **Commands + tldr + Nano** and **Chrinux workflow** start checked on new machines. |
 | Prompts (**p**) | Open PROMPT.md or AI_PROMPT.md. Saved edits publish to public GitHub on exit. |
-| Update Chrinux | Fast-forwards the checkout from main and refreshes managed commands. Reloads the menu automatically and preserves external commands and your overwrite setting. |
+| Update Chrinux | The neon 更新 (KOUSHIN) sign runs while Git pulls from main. Chrinux then refreshes managed commands. Reloads the menu automatically and preserves external commands and your overwrite setting. |
 | Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
 | Choose local AI model | List installed Ollama models, open Ollama or download a new model. Save the default for `ai` on this machine. |
 | Modify Chrinux with AI | Open Codex or Claude Code in the Chrinux checkout from any directory. Exit the assistant to return to the home menu. |
@@ -48,6 +48,8 @@ This repo is public. Review every diff and your Git author identity before publi
 Press **v** in any menu to check installation status. Use **[** and **]** to switch sections and **Esc** to return. Reopen to refresh. This check installs nothing.
 
 The report starts with Codex, Claude and ai prompts, then lists missing tools and available updates before other installed versions. **Needs refresh** means the enabled agent instructions differ from this checkout. The ai prompt can differ because of local edits. No prompt text is shown.
+
+A waving 招き猫 (lucky cat) appears during the installation status check. A sushi conveyor appears during the **U** scan. Both animations stop when results are ready.
 
 From the home menu or **Install or update tools**, press **U** to run a fresh check and review one batch. This uses the scan independently of manual checkboxes. Press **Y** to proceed or **Esc** to cancel. It includes missing optional software, available updates, the Zsh toolkit, managed commands and enabled prompt repairs. Shell setup and ai prompt replacement have separate confirmations. A command refresh updates the managed bundle including tldr and preserves external commands. Use **Update Chrinux** separately to pull a new checkout. Unknown releases, service failures, desktop preferences and disabled prompts never trigger new installs on their own.
 
@@ -138,7 +140,7 @@ Press **P** and choose a file. **Enter** pulls GitHub main with a fast-forward a
 | [PROMPT.md](PROMPT.md) | `chrinux prompt mine` | Refreshes enabled Codex and Claude preferences when **My prompts** is on. New agent sessions load them. |
 | [AI_PROMPT.md](AI_PROMPT.md) | `chrinux prompt ai` | Updates the four local ai modes and backs up any previous prompt. |
 
-A spinning cassette shows which prompt is loading, when Chrinux checks GitHub access and when it pushes changes. The tape shows activity, not a percentage. Small terminals and redirected output use plain text.
+Three animations with vertical neon signs follow prompt transfers. Use a font with Japanese characters to see the signs. A Tokyo night train runs during pulls, a Shibuya cassette spins during GitHub checks and an arcade rocket launches during pushes. Each scene shows the filename and current operation. Small terminals and redirected output use plain text.
 
 **Saving and exiting Nano automatically commits and pushes that file to public GitHub main.** Review your edits before saving. Exit without saving to leave Git unchanged. A GitHub no-reply email is required. Offline access, existing edits to that file, local commits ahead of GitHub or failed access checks block the editor. Automatic checks cannot detect every private detail.
 
@@ -199,7 +201,7 @@ LIL_HELPER_URL=git@your-ssh-alias:Starttech-Labs/local-lil-helper.git ai
 
 The menu ranks up to five downloads by closeness to 15% of system RAM, with a 30% ceiling. Approximate sizes come from the curated [Qwen 3.5](https://ollama.com/library/qwen3.5), [Qwen 3](https://ollama.com/library/qwen3) and [Gemma 4](https://ollama.com/library/gemma4) lists. Actual runtime memory depends on context size and hardware.
 
-Base setup checks curl and jq. The model picker offers to install Ollama and can start the local server. It uses the Ollama CLI’s configured server, so keep it aligned with the helper’s Ollama URL if you customize the connection.
+Base setup checks curl and jq. The model picker offers to install Ollama and can start the local server. A steaming cup appears while the terminal waits for the server to start. It uses the Ollama CLI’s configured server, so keep it aligned with the helper’s Ollama URL if you customize the connection.
 
 ~~~bash
 ai -v explain Linux permissions

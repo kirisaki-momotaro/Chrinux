@@ -2,6 +2,7 @@
 """Interactive Linux command and agent setup."""
 import ast
 import curses
+from concurrent.futures import ThreadPoolExecutor, wait
 import os
 import pwd
 import re
@@ -12,7 +13,7 @@ import textwrap
 from pathlib import Path
 
 from agent_prompt import ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
-from terminal_ui import confirm, panel, setup_keyboard
+from terminal_ui import confirm, panel, setup_keyboard, transfer_scene
 from tool_status import status_report
 
 repo = Path(__file__).resolve().parent
@@ -51,7 +52,7 @@ submenus = {"tools": tools, "prompts": prompts, "assistants": assistants}
 
 
 dashboard = {
-    "tools": ("Install or update tools", "Press U to review missing tools, updates and prompt changes together."),
+    "tools": ("Install or update tools", "Press U to review missing tools, updates and prompt changes."),
     "prompts": ("Prompts", "Open the latest prompt from GitHub. Saved edits publish publicly."),
     "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
     "status": ("Installation status", "See missing tools, available updates and prompt changes. Read only."),
@@ -161,6 +162,7 @@ PALETTE = {
     "g": (173, 3), "h": (180, 7), "c": (223, 7), "w": (231, 7),
     "n": (235, 0), "k": (232, 0), "s": (241, 4), "r": (160, 1),
     "honey": (222, 3), "mint": (121, 2), "lilac": (183, 5),
+    "wood": (173, 3), "y": (220, 3),
     "cream": (230, 7), "peach": (216, 3), "ink": (235, 0),
 }
 
@@ -175,7 +177,10 @@ def terminal_palette(color):
         shade = 0 if curses.COLORS >= 256 else 1
         pair = PALETTE[foreground][shade], PALETTE[background][shade]
         if pair not in pairs:
+            # Dialogs redefine pairs 58–62. Keep cached menu colors out of that range.
             number = len(pairs) + 1
+            if number >= 58:
+                number += 5
             curses.init_pair(number, *pair)
             pairs[pair] = curses.color_pair(number)
         return pairs[pair]
@@ -203,6 +208,71 @@ def mascot(screen, top, left, sprite, style, color):
             else:
                 char, paint = "▀", style(a, b)
             screen.addstr(top + row // 2, left + column, char, paint)
+
+
+def lucky_cat(screen, y, x, tick, style):
+    """Reuse the spaniel's pixel renderer for the waving Maneki Neko."""
+    eye = "ww" if tick % 18 in (0, 1) else "nn"
+    body = [
+        "   oo          oo",
+        "   owo        owo",
+        "   owwoooooooowwo",
+        "   owrrwwgggwwrwo",
+        "  owwrwwwgggwwrwwo",
+        "  owwwwwwwwwwwwwwo",
+        f"  oww{eye}wwwwww{eye}wwo",
+        "  owwnnwwwwwwnnwwo",
+        "  owrrwwwwrwwwrrwo",
+        "  owwwwwbwbwbwwwwo",
+        "   owwwwwbbbwwwwo",
+        "    orrrrrrrrrro",
+        "   owwrryyyrrwwwo",
+        "  owwwwoyyyowwwwwo",
+        "  owwwoyyyyyowwwwo",
+        " owwwwoyyyyyowwwwo",
+        " owwwwoyyyyyowwwwo",
+        "  owwwoyyyyyowwwwo",
+        "  owwwwoyyyowwwwwo",
+        "  owwwwwooowwwwwo",
+        "   ooooooooooooo",
+        " rrrrrrrrrrrrrrrrrr",
+    ]
+    drop = (0, 1, 2, 3, 3, 2, 1, 0)[tick % 8]
+    paw = [" ooo ", "owwwo", "obwbo"] + ["owwwo"] * (6 - drop) + ["wwwwo", "wwwo ", "ooo  "]
+    for i, pixels in enumerate(paw, 3 + drop):
+        body[i] = body[i].ljust(18) + pixels
+    mascot(screen, y, x, body, style, True)
+    screen.addstr(y + 8, x + 8, "福", style("o", "y"))
+
+
+def scan_tools(screen, shortcut, batch, style, color):
+    """Keep curses on the main thread while V and U run the same read-only scan."""
+    scene = "sushi" if batch else "cat"
+    message = "Checking for missing tools and updates..." if batch else "Checking installations and versions..."
+    colors = ("cream", "cream", "peach", "lilac", "honey", "cream", "mint")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        report = pool.submit(status_report, shortcut)
+        tick = 0
+        while True:
+            height, width = screen.getmaxyx()
+            screen.erase()
+            if height >= 12 and width >= 46 and "UTF" in str(screen.encoding).upper():
+                title, art = transfer_scene(scene, tick)
+                portrait = not batch and color and height >= 16
+                y = height // 2 - (7 if portrait else 5)
+                screen.addstr(y, (width - len(title) - (2 if batch else 3)) // 2, title, style("honey"))
+                if portrait:
+                    lucky_cat(screen, y + 2, width // 2 - 11, tick, style)
+                else:
+                    for i, row in enumerate(art):
+                        screen.addstr(y + i + 2, (width - len(row)) // 2, row, style(colors[i]))
+                screen.addstr(y + (14 if portrait else 10), (width - len(message)) // 2, message, style("mint"))
+            elif width > 1:
+                screen.addnstr(0, 0, message, width - 1)
+            screen.refresh()
+            if wait([report], timeout=0.14).done:
+                return report.result()
+            tick += 1
 
 
 def menu(screen, resume=None, notice=""):
@@ -234,6 +304,7 @@ def menu(screen, resume=None, notice=""):
     initial_prompts = prompt_choices()
     enabled = initial_prompts.copy()
     cursor = list(prompts).index(resume) if resume else 0
+    previous_tip = None
     while True:
         checklist = options is tools
         keys = list(options)
@@ -244,9 +315,10 @@ def menu(screen, resume=None, notice=""):
         # Keep the header and keyboard hints visible while long menus scroll.
         available = height - min(len(keys), 12) - 2
         sprite = SPANIEL if available >= len(SPANIEL) // 2 else SPANIEL_FACE
-        first_row = min(available, len(sprite) // 2 + 1)
-        footer = min(first_row + 12, height - 2)
-        top = max(0, (height - footer - 3) // 2)
+        first_row = max(9, len(sprite) // 2 + 1)
+        visible = min(len(keys), 12, height - first_row - 3)
+        footer = first_row + visible + 1
+        top = max(0, (height - footer - 2) // 2)
 
         def line(row, text, style=0):
             if row + top < height and width > left + 1:
@@ -273,10 +345,16 @@ def menu(screen, resume=None, notice=""):
             description = "Shift+Win+S already opens the GNOME screenshot picker on this machine."
         if keys[cursor] == "screenshot" and bindings is None:
             description = "This shortcut needs a GNOME desktop session with the screenshot picker."
-        details = textwrap.wrap(description, sprite_left - 2)
-        # Reserve the description and counter before choosing the larger title.
-        room = first_row - len(details) - 1
-        if sprite_left >= len(WORDMARK[0]) + 2 and room >= 5 and "UTF" in str(screen.encoding).upper():
+        utf = "UTF" in str(screen.encoding).upper()
+        # Keep a gap beside the full portrait when there is room.
+        tip_x = sprite_left - int(sprite_left >= 41)
+        padding = 3 if tip_x >= 38 else 1
+        tail = 3 if padding == 3 else 2
+        details = textwrap.wrap(description, tip_x - tail - 2 * padding)
+        # Larger portraits leave room for an extra curve above and below the text.
+        depth = 2 if utf and first_row >= 13 and len(details) <= 3 else 1
+        room = first_row - len(details) - 2 * depth - 1
+        if sprite_left >= len(WORDMARK[0]) + 2 and room >= 5 and utf:
             for row, pixels in enumerate(WORDMARK):
                 line(row, " " + pixels, style("honey" if row < 2 else "peach") | curses.A_BOLD)
             line(4, " " + title, lilac)
@@ -285,18 +363,28 @@ def menu(screen, resume=None, notice=""):
             line(0, " CHRINUX SETUP", style("honey") | curses.A_BOLD)
             line(1, " " + title, lilac)
             start = min(3, room)
-        for index, detail in enumerate(details):
-            line(start + index, " " + detail, style("cream"))
         status = f"Tools {len(selected)}  Prompts {len(enabled)}" if checklist else f"{cursor + 1} of {len(keys)}"
         if options is prompts:
             status = notice or "Enter sync + edit   D view diff"
-        line(first_row - 1, " " + status, style("honey"))
-        visible = min(12, height - first_row - 2)
+        # Inset the selection so the rails stay separate from the highlight.
+        span = content_width - 4
+        wood = style("wood")
+        rail = ("═" if utf else "-") * (content_width - 2)
+        for row, corners in ((first_row - 1, "╔╗"), (footer - 1, "╚╝")):
+            start_cap, end_cap = corners if utf else "++"
+            screen.addstr(top + row, left, start_cap + rail + end_cap, wood)
+        screen.addstr(top + first_row - 1, left + 3, f" {status} ", style("honey"))
+
         first = max(0, cursor - visible + 1)
         for index, tool in enumerate(keys[first:first + visible], first):
             name = options[tool][0]
+            y = top + index - first + first_row
+            for x in (left, left + content_width - 1):
+                screen.addstr(y, x, "║" if utf else "|", wood)
+            paint = highlight if cursor == index else style("cream")
+            pointer = ">" if cursor == index else " "
             if not checklist:
-                line(index - first + first_row, f" {'>' if cursor == index else ' '} {name:<{content_width - 4}}", highlight if cursor == index else style("cream"))
+                screen.addnstr(y, left + 2, f" {pointer} {name:<{span - 3}}", span, paint)
                 continue
             action = "Detected" if installed.get(tool, shutil.which(tool)) else "Install"
             if tool == "zsh" and installed[tool]:
@@ -307,29 +395,54 @@ def menu(screen, resume=None, notice=""):
             if tool in prompt_names:
                 action = "On" if checked else "Off"
             mark = "x" if checked else " "
-            pointer = ">" if cursor == index else " "
-            row = index - first + first_row
             if tool == "screenshot":
                 action = screenshot_status
-            line(row, f"{pointer} [{mark}] {name:<{content_width - 20}} {action:12}",
-                 highlight if cursor == index else style("cream"))
+            screen.addnstr(y, left + 2, f"{pointer} [{mark}] {name:<{span - 19}} {action:12}", span, paint)
             if cursor != index:
-                screen.addstr(top + row, left + content_width - 13, action, style("mint" if checked else "peach"))
+                screen.addstr(y, left + span - 10, action, style("mint" if checked else "peach"))
         line(footer, " p Prompts   s SSH key   v Status   ? Help" if options is dashboard else
              " u Install missing + updates  v Status  Esc Back" if checklist else " Esc Back to home   v Status   ? Help", accent)
         line(footer + 1, " Up/Down move   Enter choose   q quit" if not checklist else
              " Up/Down move   Space toggle   Enter run   q quit", lilac)
-        key = screen.getch()
+        # Let the bubble spring away from the muzzle. A key interrupts any frame.
+        tip = keys[cursor], description
+        margin = tip_x - max(map(len, details)) - 2 - tail
+        offsets = (3, 0, 1, 0) if tip != previous_tip else (0,)
+        previous_tip = tip
+        for frame, offset in enumerate(offsets):
+            inset = min(margin, offset)
+            bubble_width = tip_x - tail - inset
+            # Mirror the stepped pixel curve to keep both ends rounded.
+            curve = " ▄▄" + "█" * (bubble_width - 6) + "▄▄ "
+            edges = [curve] if utf else ["-" * bubble_width]
+            if depth == 2:
+                edges.insert(0, "     " + "▄" * (bubble_width - 10) + "     ")
+            for i, edge in enumerate(edges):
+                line(start + i, " " * inset + edge, style("cream"))
+                line(start + 2 * depth + len(details) - 1 - i,
+                     " " * inset + edge.replace("▄", "▀"), style("cream"))
+            body = start + depth
+            for i, detail in enumerate(details):
+                line(body + i, " " * inset)
+                screen.addstr(top + body + i, left + inset,
+                              detail.center(bubble_width), style("ink", "cream"))
+            point = top + body + len(details) // 2
+            if utf:
+                screen.addstr(point - 1, left + tip_x - tail, "▄", style("cream"))
+            point_text = "█" + "▀" * (tail - 1) if offset == 0 else "█".ljust(tail)
+            screen.addstr(point, left + tip_x - tail, point_text if utf else ">", style("cream"))
+            screen.timeout(55 if frame < len(offsets) - 1 else -1)
+            key = screen.getch()
+            if key != -1:
+                break
+        screen.timeout(-1)
         if key == ord("q") or (key == 27 and options is dashboard):
             return set()
         batch = (checklist or options is dashboard) and key in (ord("u"), ord("U"))
         if batch or key in (ord("v"), ord("V")) or (
             key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "status"
         ):
-            screen.erase()
-            line(1, " Checking installations and latest versions...", accent)
-            screen.refresh()
-            report, plan = status_report(screenshot_status)
+            report, plan = scan_tools(screen, screenshot_status, batch, style, color)
             screen.erase()
             screen.refresh()
             if not batch:

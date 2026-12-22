@@ -8,41 +8,152 @@ import textwrap
 import threading
 
 
+def transfer_scene(scene, tick):
+    """Return one pixel scene. Japanese title characters occupy two cells."""
+    if scene == "cat":
+        eyes = "─   ─" if tick % 16 in (0, 1) else "●   ●"
+        paw, wrist = ("╭─╮", "│╹│") if tick % 8 < 4 else ("   ", "╭─╮")
+        return "招き猫  /  MANEKI NEKO", [
+            "    ✧    ╱╲___╱╲      ·   ",
+            f"        ( {eyes} )   {paw}   ",
+            f"   ·    (  =ω=  )   {wrist}   ",
+            "        ╭━┳━◉━┳━╯───╯ │   ",
+            "       (  ╰───╯  )────╯   ",
+            "    ✧   ╰─∪───∪─╯     ✧   ",
+            "   ━━━━━━━━━━━━━━━━━━━━   ",
+        ]
+    if scene == "sushi":
+        # Plates move across a repeating belt with no implied percentage.
+        plates = [" ▄▀▀▀▀▄     ▄▄▄▄▄     ▄███▄   ",
+                  " ▀████▀    ▐█████▌    █ ▀ █   ",
+                  "╰──────╯   ╰─────╯   ╰─────╯  "]
+        shift = tick % 30
+        return "回転  /  SUSHI EXPRESS", [
+            "      ·      ✦      ·         ",
+            "   ✧     ╭───────╮       ✧    ",
+            "         ╰─SUSHI─╯            ",
+            *((row * 2)[shift:shift+30] for row in plates),
+            ("━●━━" * 9)[tick % 4:][:30],
+        ]
+    if scene == "tea":
+        steam = ("╭  ╮  ╭", "╰  ╯  ╰", " ╮  ╭  ")
+        return "喫茶  /  MIDNIGHT CAFE", [
+            *(steam[(i + tick // 2) % 3].center(24) for i in range(2)),
+            "     ╭───────────╮      ",
+            "     │  ◕ ᴗ ◕    ├──╮   ",
+            "     ╰╮         ╭┴──╯   ",
+            "      ╰─────────╯       ",
+            "   ╰────────────────╯   ",
+        ]
+    if scene == "update":
+        # Two pixels per cell spell 更新. Light bars travel up either side.
+        sign = [
+            "▀▀▀▀▀▀█▀▀▀▀▀▀   ▄▄▄█▄▄▄   ▄▄▀",
+            " █▀▀▀▀█▀▀▀▀█     ▀▄ ▄▀  █▀   ",
+            " █▄▄▄▄█▄▄▄▄█    ▀▀▀█▀▀▀ █▄▄▄▄",
+            " █▄▄▄▄█▄▄▄▄█    ▀▀▀█▀▀▀ █  █ ",
+            "  ▀▄  █          ▄▀█▀▄  █  █ ",
+            "   ▄█▀▄▄        ▀  █   █   █ ",
+            "▄▀▀     ▀▀▀▀▀     ▄█  ▀    █ ",
+        ]
+        lights = "░▒▓█▓▒░" * 2
+        return "東京  /  CHRINUX", [
+            f"{light}   {row}   {light}" for light, row in zip(lights[tick % 7:], sign)
+        ]
+    if scene == "train":
+        # Scroll the distant skyline more slowly than the foreground sleepers.
+        skyline = "▂▅▆▃▃▇▇▂▁▅▃▅▅▂▇▃▃▂"
+        city = (skyline * 3)[tick // 2 % len(skyline):][:36]
+        rail = ("━━╋━" * 10)[tick % 4:][:36]
+        return "東京  /  TOKYO NIGHT LINE", [
+            "  ·      ✦          ·       ▄██▄    ",
+            "      ·       ▄   ·     ✧   ▀██▀  · ",
+            city,
+            " ───╭─────────────────────────╮     ",
+            "  ──│ ▪ ▣▣ ▣▣ ││ ▣▣ ▣▣ ││ ▣▣  ╰╮    ",
+            " ───╰━●●━━━━━━━━━━━━━━━━━━━●●━━╯    ",
+            rail,
+        ]
+    if scene == "rocket":
+        # Stars fall past the ship as its exhaust pulses.
+        ship = ["   ▲   ", "  ╱█╲  ", "  █◉█  ", " ◢███◣ ", " ▀▐█▌▀ ",
+                "  ░▓░  ", "   ░   " if tick % 2 else "  ▒█▒  "]
+        sky = ["  ·      ✦    ", "       ·      ", "    ▪       · ", " ✧       ·    ",
+               "      ·       ", "  ·        ▪  ", "        ·     "]
+        return "発射  /  ARCADE '96", [
+            sky[(i-tick) % 7] + row + sky[(i-tick+3) % 7] for i, row in enumerate(ship)
+        ]
+    reel = "|/-\\"[tick % 4]
+    tape = ("░▒▓█▓▒░ " * 3)[tick % 8:][:14]
+    return "渋谷  /  SHIBUYA MIX", [
+        "╭──────────────────────────────────╮",
+        "│  CHRINUX                  ▰▰▰ A  │",
+        "│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  │",
+        "│         STEREO   /   C-90        │",
+        f"│   ( {reel} )  {tape}  ( {reel} )   │",
+        "│    ╭────────────────────────╮    │",
+        "╰────┴──●─────▪──────▪─────●──┴────╯",
+    ]
+
+
 @contextmanager
-def prompt_tape(name, message, *, editing=False):
-    """Spin the cassette only while a prompt transfer is running."""
+def prompt_tape(name, message, *, editing=False, scene="cassette"):
+    """Show activity during a quiet operation outside curses."""
     width, height = shutil.get_terminal_size()
-    if (not sys.stdout.isatty() or os.getenv("TERM", "dumb") == "dumb"
+    term = os.getenv("TERM", "dumb")
+    if (not sys.stdout.isatty() or term == "dumb"
             or width < 46 or height < 14 or (sys.stdout.encoding or "").lower() != "utf-8"):
         print(f"{name} - {message}", flush=True)
         yield
         return
 
-    gold, mint, peach, reset = ("\033[93m", "\033[92m", "\033[91m", "\033[0m")
+    pink, cyan, violet, white = "95", "96", "94", "97"
+    background = ""
+    if os.getenv("COLORTERM") in ("truecolor", "24bit"):
+        pink, cyan, violet, white = "38;2;255;79;173", "38;2;43;248;255", "38;2;162;125;255", "97"
+        background = "\033[48;2;17;9;39m"
+    elif "256color" in term:
+        pink, cyan, violet, white = "38;5;205", "38;5;51", "38;5;141", "38;5;231"
+        background = "\033[48;5;17m"
+    reset = "\033[0m"
     if "NO_COLOR" in os.environ:
-        gold = mint = peach = reset = ""
+        pink = cyan = violet = white = background = reset = ""
+    # Four full-width characters fit each vertical neon sign.
+    signs = {
+        "update": (),
+        "tea": ("珈琲時間", "深夜営業"),
+        "train": ("東京駅前", "深夜営業"),
+        "cassette": ("音楽喫茶", "渋谷駅前"),
+        "rocket": ("電脳遊戯", "新宿東口"),
+    }[scene]
     stop = threading.Event()
 
     def draw(tick):
-        # A moving stripe indicates activity without inventing a completion percentage.
-        reel = "|/-\\"[tick % 4]
-        tape = ("░▒▓█▓▒░ " * 3)[tick % 8:][:14]
-        rows = [
-            (gold, "╭──────────────────────────────────╮"),
-            (gold, "│  CHRINUX                  ▰▰▰ A  │"),
-            (peach, "│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  │"),
-            (mint, f"│{name:^34}│"),
-            (gold, f"│   ( {reel} )  {tape}  ( {reel} )   │"),
-            (gold, "│    ╭────────────────────────╮    │"),
-            (gold, "╰────┴──●─────▪──────▪─────●──┴────╯"),
-            (mint, ""),
-            (mint, message),
-            (peach, "Save + exit publishes publicly on GitHub"
-             if editing else "GitHub  /  main"),
-        ]
+        title, art = transfer_scene(scene, tick)
+        colors = (cyan, pink, violet, pink, cyan, pink, violet)
+        if scene == "update":
+            # A bright scan line travels through the lettering.
+            colors = [cyan, violet, violet, pink, pink, cyan, cyan]
+            colors[tick % 7] = white
+        footer = "Local model service" if scene == "tea" else "GitHub  /  main"
+        rows = [(pink, title), ("", ""), *zip(colors, art), ("", ""), (white, name), (cyan, message),
+                (pink, "Save + exit publishes publicly on GitHub" if editing else footer)]
         top = (height - len(rows)) // 2
-        print("".join(f"\033[{top+i+1};{(width-len(line))//2+1}H{color}{line}"
-                      for i, (color, line) in enumerate(rows)) + reset, end="", flush=True)
+        frame = []
+        for i, (color, line) in enumerate(rows):
+            # Each title starts with two double-width kanji.
+            cells = len(line) + (2 if i == 0 else 0)
+            ink = f"\033[{color}m" if color else ""
+            frame.append(f"\033[{top+i+1};{(width-cells)//2+1}H{ink}{line}")
+        for side, sign in enumerate(signs):
+            x = width // 2 + (19 if side else -22)
+            tube, glow = (pink, cyan) if side else (cyan, pink)
+            for i, text in enumerate(["╔══╗", *(f"║{char}║" for char in sign), "╚══╝"]):
+                # Light one letter at a time, keeping the rest of the sign steady.
+                shade = glow if i == (tick // 3 + side * 2) % 4 + 1 else tube
+                ink = f"\033[{shade}m" if shade else ""
+                frame.append(f"\033[{top+i+3};{x}H{ink}{text}")
+        print("".join(frame), end="", flush=True)
 
     def spin():
         tick = 0
@@ -53,7 +164,7 @@ def prompt_tape(name, message, *, editing=False):
     # Keep Git on the main thread so Ctrl+C still interrupts the transfer.
     worker = threading.Thread(target=spin, daemon=True)
     try:
-        print("\033[?1049h\033[2J\033[?25l", end="")
+        print("\033[?1049h" + background + "\033[2J\033[?25l", end="")
         draw(0)
         worker.start()
         yield
@@ -61,7 +172,7 @@ def prompt_tape(name, message, *, editing=False):
         stop.set()
         if worker.is_alive():
             worker.join()
-        print("\033[?25h\033[?1049l", end="", flush=True)
+        print(reset + "\033[?25h\033[?1049l", end="", flush=True)
 
 
 def setup_keyboard():
