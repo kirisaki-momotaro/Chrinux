@@ -30,6 +30,7 @@ require() {
         package=$cmd
         case "$cmd" in
             python3) if command -v pacman >/dev/null; then package=python; fi ;;
+            node) package=nodejs ;;
             ssh) package=openssh-client
                 if command -v dnf >/dev/null; then package=openssh-clients; fi
                 if command -v pacman >/dev/null; then package=openssh; fi ;;
@@ -219,6 +220,13 @@ case "$1" in
     vscode) vscode ;;
     chrome) chrome ;;
     python-tools) python_tools ;;
+    beautiful-mermaid)
+        require node npm
+        # Keep the renderer out of the user's project and skip npm lifecycle scripts.
+        mkdir -p "$root/beautiful-mermaid"
+        cd "$root/beautiful-mermaid"
+        npm install --ignore-scripts --no-audit --no-fund --prefix "$PWD" beautiful-mermaid@latest
+        node --input-type=module -e 'import {renderMermaidASCII} from "beautiful-mermaid"; console.log(renderMermaidASCII("graph LR\nInput --> Output"))' ;;
     ai) require git ssh curl jq ;;
     agents) require python3 git ssh ;;
     editor) require nano ;;

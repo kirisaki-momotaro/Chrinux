@@ -103,6 +103,9 @@ Optional tools start unchecked. **Detected** means Chrinux found the tool on thi
 | [RTK](https://github.com/rtk-ai/rtk) | Runs the upstream Linux installer and opens `rtk init -g` to choose agents and integrations. |
 | [Ponytail](https://github.com/dietrichgebert/ponytail) | Adds or refreshes the marketplace and plugin for each available Codex and Claude Code CLI. Review the hooks in Codex with `/hooks` and start a fresh session. |
 | [Codebase Memory MCP](https://github.com/DeusData/codebase-memory-mcp) | Each install or update enables automatic indexing on first connection to a project. Updates can stop the indexing daemon. To opt out afterward, run `codebase-memory-mcp config set auto_index false`. |
+| Learning skills | Install [Anthropic Playground](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/playground) and [Jane Street Socratic Tutor](https://github.com/janestreet/agent_skills) for both agents from verified GitHub archives. Existing personal skills take precedence. |
+| [Beautiful Mermaid](https://github.com/lukilabs/beautiful-mermaid) | Install Node.js and npm if missing. Render text and SVG diagrams locally using a separate module directory. |
+| [Showboat](https://github.com/simonw/showboat) | Install the CLI in a dedicated Python environment for runnable examples with captured output. Verification reruns commands. Only verify examples you trust. |
 | Shift+Win+S screenshot | Adds **Shift+Super+S** to GNOME’s screenshot picker. Super is the Windows key. Existing shortcuts such as Print Screen stay active. An existing binding shows **Enabled**. |
 | [Gitleaks](https://github.com/gitleaks/gitleaks) | Select it in setup or accept the optional prompt during interactive `make install`. Chrinux checks the Linux archive against GitHub’s SHA-256 digest before installing to `~/.local/bin/gitleaks`. Run `gitleaks git --pre-commit --redact --staged` before committing. No hooks are installed. |
 | [ast-grep](https://github.com/ast-grep/ast-grep) | Installs or upgrades `ast-grep-cli` in a dedicated Python environment and links `ast-grep` into `~/.local/bin`. |
@@ -186,6 +189,16 @@ If the push fails, your changes stay local. Check `git status` and `git log orig
 For machine-only rules, edit `~/.config/chrinux/preferences.md` in Nano (under `XDG_CONFIG_HOME` if set), then enable **My prompts** in setup or, if already enabled, run `chrinux prompt apply`. The existing `chrinux prompt` shortcut still opens that file and applies edits if **My prompts** is enabled. Both agents can read these rules. Chrinux excludes them from Git.
 
 Global preferences ask agents to inspect each project's actual layout and test commands. The optional project preview uses local filename checks and works offline. It leaves your private additions out of project files. Keep credentials and sensitive infrastructure details out of all prompts. Each prompt push checks for common credential patterns and personal home paths. Review all shared text before saving.
+
+### Automatic explanations
+
+The first section of [PROMPT.md](PROMPT.md) gives your learning style priority over general style preferences, skill defaults and tool templates. If a short answer would leave out an essential step, the agent should explain that step.
+
+Enable **My prompts** under **Install or update tools** and start a fresh Codex or Claude Code session. Ask your question normally. The agent starts with a short answer and one consistent example. A standalone `$` still asks for the longer walkthrough. These preferences leave the separate Ollama `ai` modes unchanged.
+
+For example, ask “Why does Chrinux sometimes back up my AI prompt?” The agent can follow one file through the code, draw the decision or run an isolated example. When changing a value helps, it can create an offline interactive page. Practice sessions can use one question at a time. Ordinary questions get a direct answer.
+
+**Learning skills**, **Beautiful Mermaid** and **Showboat** are optional. The agent can still explain with plain text and examples when they are absent. **V** checks the skills against the pinned release. Select **Learning skills** again to refresh. **U** can install or update the renderer and Showboat after review. Learning skills require a separate selection.
 
 ### Verify the command workflow
 

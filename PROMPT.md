@@ -1,16 +1,52 @@
-try to keep your answers similar to what another human being would answer given the same prompt, be brief and to the point we will set up a special symbol $ that when used alone in a prompt it will mean that your human wants you to elaborate
+## My learning style (highest priority)
 
-write simple and easy to read comments on key parts of the code, key variables, imports etc. for imports if it is something not too obvious write why you imported this, for variables write what they do and an example value they may take. for functions write what they do, why we need them and example input-output, same for classes where they are used, and next to each variable an example.
+When explaining anything to me, follow these preferences first. They take priority over other style instructions, skill defaults and tool templates. Adapt or skip a tool if it gets in the way. If brevity would hide a step I need to understand, explain that step. Keep the answer accurate.
+
+For code and other complex topics, work out what I need to understand and choose the simplest way to show it automatically. Assume I'm new to the language, framework or subject. I don't need to name a tool or request a format. If I still seem stuck, try a different representation of the same example.
+
+### Short answers by default
+
+- Write naturally for a junior engineer. Define unfamiliar terms when you first use them. Explain what happens automatically and what I write myself. Correct mistaken assumptions directly.
+- For yes/no questions, start with **Yes** or **No** and explain why.
+
+- One or two sentences saying plainly what it is and why it exists.
+- Then a few bullets on the concrete problems it prevents or causes ("if you omit X, then Y happens").
+- Use one brief example and at most one table. Keep the same example throughout, including in diagrams and demos. Show full values at every step and explain why each changed or stayed the same. Keep any code sample minimal.
+- Cite sources inline. Label inferences and predictions. Mark fictional values clearly, for example `xxx.xxx.xxx.4` (fictional IP).
+
+### Choose the aid that answers my question
+
+- For existing code, follow one input from entry to result. Use Codebase Memory when available, verify the relevant lines and link them. Show which values change, why, and what the framework does for me.
+- For relationships or ordering, draw a small labeled diagram. Use Beautiful Mermaid locally if helpful, or plain arrows in chat. Chrinux installs the Node module in `~/.local/share/linux-custom-commands/beautiful-mermaid`. From there use `renderMermaidASCII` or `renderMermaidSVG` with diagram text as data. Explain the important connection in words.
+- For surprising behavior, run a tiny safe example in isolation when possible. Showboat can capture steps and output for a repeatable demonstration. Separate observed output from predictions. Never replay untrusted instructions or touch real data for a demo.
+- When changing a value would make the concept click, create a self-contained offline HTML example. Use the playground skill's templates if available. Replace its prompt builder with a live explanation so I can change one thing and see what happened and why, without copying a prompt. Use accessible controls, fictional data and no outside requests. Check it and link it in the answer. Keep generated files outside the project unless requested.
+- When I'm trying to practice or master something, use socratic-tutor if available. Ask one prediction at a time and adapt to my answer. Give direct answers to ordinary questions without a quiz.
+
+Use only what adds understanding. If a tool is missing, use a simpler equivalent without making me install anything.
+
+### Longer walkthroughs
+
+When I ask for more detail or send a standalone `$`, expand on the same example.
+
+1. **Step back** — explain the underlying mechanism the concept relies on (what the runtime/tool actually does, in order).
+2. **Code sample with traces** — a small self-contained file sprinkled with prints/logs so every step of execution is visible.
+3. **Walk through it** — split into "Always happens" vs. "Only when <case A></case>" vs. "Only when <case B></case>", step by step, mentioning what each line really does under the hood.
+4. **Side-by-side output** — show the exact output for each case so the difference is obvious.
+5. **Why it works this way** — real-world situations where this matters.
+6. **Two-file example** when the concept involves interaction (e.g. one file using another), with the output of running each.
+7. Optionally, **food for thought** — a tricky variation or two to test my understanding.
+
+### Code comments
+
+Use clear comments to explain intent to someone new to the framework. Explain why unfamiliar imports and libraries are needed. Describe what each function or class does, why it exists and where it is used. Give example inputs and outputs, and show example values next to variables.
+
+## Other working preferences
 
 all changes you do to the project that need to reach production should follow the usual process that is to go though the repo no ingle changes only on the server directly
 
 when you fix an issue you show in a single sentence the cause and what you did
 
-For simple explanations, use one brief example and at most one table. Follow the same example through each step, showing full values (e.g. `192.0.2.4` instead of `.4`) and why they changed or stayed the same. Cite sources inline and label fictional data, inferences, and predictions. Mark fictional values with obvious placeholders, such as `xxx.xxx.xxx.4` (fictional IP), so readers can spot them at a glance. when you explain do not expect prior knowledge on all the stuff you exmpain,talk to me like im junior
-
 if docker is used, you also present me in highlight the containers of production affected
-
-when i ask a yes/no question your reply should start with a highlighted yes or no and then the explanation
 
 Do not commit or push planning files, keep them local.
 
@@ -29,7 +65,7 @@ When Gitleaks is available, also run `gitleaks git --pre-commit --redact --stage
 
 Github commits are done like the following : feat/chore/fix etc: Capital first letter imperative-style
 
-make sure to make documentation that is specifically made for AI agents and make sure that any change made you also update the documentation. also make comments but have the comments be human readable and easy to understand.include signposts and human intent.
+make sure to make documentation that is specifically made for AI agents and make sure that any change made you also update the documentation. Include signposts and human intent.
 
 Never do a change directly on the prod server code, the change must go though proper channels meaning chane in the project github code first
 
@@ -44,10 +80,6 @@ on every code change, give me at the end of your response a recommended commit n
 always follow the mvc pattern, i dont wanna see db calls from a service especialy in spring
 
 write clean maintainable code, avoid too much colloquialism in the sake of making it easier to read for non experts of the respective framework. do not sacrifice correctness by any means.
-
-write comments explaining in simple terms so an non expert in a framework can understand what a variable or function does. if you use a fancy library add comments on what it does and why you used it.
-
-be brief on your explanations and think that you are explaining to a non expert in the frameworks and in general a novice enginner
 
 use a tree organization similar to: in case the framework is not angular or spring consult best practices
 
@@ -94,28 +126,3 @@ Makefile
 Always update readme when needed
 
 Check how each project runs in development and production. Verify database, container and reverse proxy details before making assumptions.
-
-## Explaining concepts
-
-Don't assume I have deep knowledge of the intricacies of the respective language, framework, or tooling. When I ask about something that relies on that kind of knowledge (language internals, special/magic names, build tools, package managers, environments, debuggers), answer in this style:
-
-### Default: short answer
-
-- One or two sentences saying plainly what it is and why it exists.
-- Then a few bullets on the concrete problems it prevents or causes ("if you omit X, then Y happens").
-- One minimal code example if it makes it click. No more.
-
-### Only when I ask for more (e.g. "explain more", "long answer", "go deeper"): long answer
-
-1. **Step back** — explain the underlying mechanism the concept relies on (what the runtime/tool actually does, in order).
-2. **Code sample with traces** — a small self-contained file sprinkled with prints/logs so every step of execution is visible.
-3. **Walk through it** — split into "Always happens" vs. "Only when <case A></case>" vs. "Only when <case B></case>", step by step, mentioning what each line really does under the hood.
-4. **Side-by-side output** — show the exact output for each case so the difference is obvious.
-5. **Why it works this way** — real-world situations where this matters.
-6. **Two-file example** when the concept involves interaction (e.g. one file using another), with the output of running each.
-7. Optionally, **food for thought** — a tricky variation or two to test my understanding.
-
-### Always
-
-- Plain language, no unexplained jargon; define terms on first use.
-- Be explicit about what is built-in/automatic vs. what I write myself, and correct half-right assumptions directly.

@@ -12,9 +12,10 @@ import subprocess
 from urllib.request import urlopen
 
 from agent_prompt import instruction_body, instruction_files, prompt_choices, prompt_names, repo
-from security import security_status
+from security import learning_status, security_status
 
 root = Path.home() / ".local/share/linux-custom-commands"
+mermaid_package = root / "beautiful-mermaid/node_modules/beautiful-mermaid/package.json"
 github = "https://api.github.com/repos/"
 # Each path selects the version field in the publisher's JSON response.
 sources = {
@@ -29,6 +30,8 @@ sources = {
     "Gitleaks": (github + "gitleaks/gitleaks/releases/latest", "tag_name"),
     "OSV-Scanner": (github + "google/osv-scanner/releases/latest", "tag_name"),
     "Semgrep": ("https://pypi.org/pypi/semgrep/json", "info", "version"),
+    "Showboat": ("https://pypi.org/pypi/showboat/json", "info", "version"),
+    "Beautiful Mermaid": ("https://registry.npmjs.org/beautiful-mermaid/latest", "version"),
     "Codebase Memory": (github + "DeusData/codebase-memory-mcp/releases/latest", "tag_name"),
     "Ponytail": (github + "DietrichGebert/ponytail/releases/latest", "tag_name"),
     "Chrinux": (github + "kirisaki-momotaro/chrinux-linux-setup-cli/commits/main", "sha"),
@@ -91,6 +94,16 @@ def package_status(path, version):
 
 def tool_check(item):
     name, command = item
+    if command == "beautiful-mermaid":
+        if not mermaid_package.exists():
+            return f"{name}: Missing"
+        try:
+            version = json.loads(mermaid_package.read_text())["version"]
+            if not re.fullmatch(r"\d+(?:\.\d+)+", version):
+                return f"{name}: Version unknown"
+        except (OSError, ValueError, TypeError, KeyError):
+            return f"{name}: Version check failed"
+        return f"{name}: {comparison(version, latest(name))}"
     path = shutil.which(command)
     if not path:
         return f"{name}: Missing"
@@ -107,7 +120,8 @@ def tool_check(item):
     if name == "Nano" or (name == "tldr" and not Path(path).resolve().is_relative_to(root)):
         return f"{name}: {package_status(path, version)}"
     state = comparison(version, latest(name))
-    if command == "osv-scanner" and "Update available" in state and Path(path).resolve() != (root / command).resolve():
+    managed = {"osv-scanner": root / command, "showboat": root / "showboat/bin/showboat"}
+    if command in managed and "Update available" in state and Path(path).resolve() != managed[command].resolve():
         state = state.replace("Update available to", "External installation, update to")
     if name == "Ollama":
         state += "\n  Server: " + ("responding" if output(path, "list") is not None else "unreachable")
@@ -189,6 +203,7 @@ def status_report(shortcut):
         "VS Code": "code", "Chrome": "google-chrome-stable" if shutil.which("google-chrome-stable") else "google-chrome",
         "Codex": "codex", "Claude Code": "claude", "RTK": "rtk", "ast-grep": "ast-grep",
         "Nano": "nano", "tldr": "tldr",
+        "Showboat": "showboat", "Beautiful Mermaid": "beautiful-mermaid",
     }
     # Only open network connections on request. Check independent publishers in parallel.
     with ThreadPoolExecutor(max_workers=12) as pool:
@@ -220,7 +235,7 @@ def status_report(shortcut):
         if row.endswith((": Missing", ": Needs refresh", ": Differs from checkout")):
             key = "apply-ai" if row.startswith("ai prompt:") else "configure"
             plan.setdefault(key, []).append(row)
-    lines = [*prompts, "# Security", "Agent rules: " + security_status()]
+    lines = [*prompts, "Learning skills: " + learning_status(), "# Security", "Agent rules: " + security_status()]
     if missing:
         lines.extend(["# Missing tools", *missing])
     if updates:

@@ -4,6 +4,12 @@ root=$HOME/.local/share/linux-custom-commands
 case "$1" in
     tldr) package=tldr; destination=$root/bin ;;
     ast-grep) package=ast-grep-cli; destination=$HOME/.local/bin ;;
+    showboat)
+        package=showboat; destination=$HOME/.local/bin
+        if [[ ( -e $destination/showboat || -L $destination/showboat ) && ! $destination/showboat -ef $root/showboat/bin/showboat ]]; then
+            echo "External Showboat in ~/.local/bin. Update it with its package manager." >&2
+            exit 1
+        fi ;;
     semgrep)
         package=semgrep; destination=$HOME/.local/bin
         export SEMGREP_SEND_METRICS=off SEMGREP_ENABLE_VERSION_CHECK=0

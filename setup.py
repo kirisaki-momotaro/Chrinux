@@ -13,9 +13,9 @@ import textwrap
 from pathlib import Path
 
 from agent_prompt import ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
-from security import configure_security, security_status
+from security import configure_security, install_learning, learning_status, security_status
 from terminal_ui import confirm, panel, setup_keyboard, transfer_scene
-from tool_status import status_report
+from tool_status import mermaid_package, status_report
 
 repo = Path(__file__).resolve().parent
 home = Path.home()
@@ -27,7 +27,7 @@ plugin = "ponytail@ponytail"
 tools = {
     "commands": ("Commands + tldr + Nano", "Install shell commands, tldr and Nano. Choose whether to replace conflicts."),
     "workflow": (prompt_names["workflow"], "Help agents add commands and update the Chrinux repo with your approval."),
-    "mine": (prompt_names["mine"], "Use my coding and reply preferences in Codex and Claude across projects."),
+    "mine": (prompt_names["mine"], "Use my coding preferences and adapt explanations to each question."),
     "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
     "zsh": ("Zsh + terminal toolkit", "Update Zsh, fuzzy search, suggestions and colors. Keep your theme."),
     "gitleaks": ("Gitleaks", "Scan staged changes for secrets before committing. No Git hooks are installed."),
@@ -38,6 +38,9 @@ tools = {
     "rtk": ("RTK", "Shorten command output for AI agents. RTK asks which agents to configure."),
     "ponytail": ("Ponytail", "Add or update the plugin that guides Codex and Claude toward simpler code."),
     "memory": ("Codebase Memory MCP", "Set up local code search and auto-index projects on first connection."),
+    "learning": ("Learning skills", "Install Playground and Socratic Tutor for Codex and Claude from GitHub."),
+    "beautiful-mermaid": ("Beautiful Mermaid", "Install Node.js and npm if needed and a local diagram renderer."),
+    "showboat": ("Showboat", "Capture commands and their output in repeatable Markdown examples."),
     "ast-grep": ("ast-grep", "Install syntax-aware code search in a separate Python environment."),
     "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }
@@ -392,6 +395,8 @@ def menu(screen, resume=None, notice=""):
         "vscode": shutil.which("code"),
         "chrome": shutil.which("google-chrome-stable") or shutil.which("google-chrome"),
         "memory": shutil.which("codebase-memory-mcp"),
+        "learning": learning_status() in ("Enabled", "Personal skills"),
+        "beautiful-mermaid": mermaid_package.is_file(),
     }
     installed["zsh"] = (root / "zsh/current/terminal.zsh").is_file()
     rules_state = security_status()
@@ -689,7 +694,9 @@ def install(tool):
     elif tool == "ponytail":
         run("bash", "dependencies.sh", "agents")
         ponytail()
-    elif tool in ("ast-grep", "semgrep"):
+    elif tool == "learning":
+        install_learning()
+    elif tool in ("ast-grep", "semgrep", "showboat"):
         run("bash", "install-python-tool.sh", tool)
     elif tool in ("security-skills", "disable-security"):
         configure_security(tool == "security-skills")
@@ -795,7 +802,7 @@ def run_selection(selected, local_bin, original_path):
         enabled = sorted(selected & prompt_names.keys())
         if subprocess.call([repo / "setup-agents.sh", "configure", *enabled]):
             failures.append("Prompts")
-    if selected & {"codex", "claude", "rtk", "memory", "gitleaks", "ast-grep", "vscode", "osv-scanner", "semgrep"} and local_bin not in original_path.split(":"):
+    if selected & {"codex", "claude", "rtk", "memory", "gitleaks", "ast-grep", "vscode", "osv-scanner", "semgrep", "showboat"} and local_bin not in original_path.split(":"):
         print('Add this to your shell startup file: export PATH="$HOME/.local/bin:$PATH"')
     if "commands" in selected and not shutil.which("code"):
         print("Select Visual Studio Code in chrinux-setup before using openrepo.")

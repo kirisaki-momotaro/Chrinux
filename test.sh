@@ -61,9 +61,10 @@ set -eu
 case "$1" in
     venv) mkdir -p "$3/bin" ;;
     pip)
-        [[ $* == "pip install --python $HOME/.local/share/linux-custom-commands/semgrep/bin/python --upgrade semgrep" ]]
-        printf '#!/bin/sh\ntest "$1" = --version\n' > "${4%/*}/semgrep"
-        chmod +x "${4%/*}/semgrep" ;;
+        [[ $6 == semgrep || $6 == showboat ]]
+        [[ $* == "pip install --python $HOME/.local/share/linux-custom-commands/$6/bin/python --upgrade $6" ]]
+        printf '#!/bin/sh\ntest "$1" = --version\n' > "${4%/*}/$6"
+        chmod +x "${4%/*}/$6" ;;
     tool)
         if [[ $2 == dir ]]; then echo "$HOME/uv-tools"
         elif [[ $* == "tool upgrade semgrep" ]]; then touch upgraded
@@ -83,6 +84,16 @@ EOF
     ln -sf "$HOME/uv-tools/semgrep/bin/semgrep" "$HOME/.local/bin/semgrep"
     bash "$OLDPWD/install-python-tool.sh" semgrep
     test -f upgraded
+    bash "$OLDPWD/install-python-tool.sh" showboat
+    "$HOME/.local/bin/showboat" --version
+    unlink "$HOME/.local/bin/showboat"
+    echo external > "$HOME/.local/bin/showboat"
+    if bash "$OLDPWD/install-python-tool.sh" showboat 2>/dev/null; then exit 1; fi
+    grep -Fxq external "$HOME/.local/bin/showboat"
+    printf '#!/bin/bash\n[[ $* == "install --ignore-scripts --no-audit --no-fund --prefix $HOME/.local/share/linux-custom-commands/beautiful-mermaid beautiful-mermaid@latest" ]]\n' > npm
+    printf '#!/bin/bash\n[[ $* == *renderMermaidASCII* ]]\n' > node
+    chmod +x npm node
+    bash "$OLDPWD/dependencies.sh" beautiful-mermaid
 )
 (
     # Keep browser tests isolated from the host package managers.
@@ -157,11 +168,19 @@ echo "private example rule" > "$XDG_CONFIG_HOME/chrinux/preferences.md"
 # First run installs only the workflow. Opting out persists across refreshes.
 ./setup-agents.sh
 grep -Fq 'Wait for my answer' "$CLAUDE_CONFIG_DIR/CLAUDE.md"
+if grep -Fq 'socratic-tutor' "$CLAUDE_CONFIG_DIR/CLAUDE.md"; then exit 1; fi
 if grep -Fq 'private example rule' "$CLAUDE_CONFIG_DIR/CLAUDE.md"; then exit 1; fi
 ./setup-agents.sh configure mine <<< n
 grep -Fq 'Wait for my answer' "$CLAUDE_CONFIG_DIR/CLAUDE.md"
 ./setup-agents.sh configure mine <<< y
 grep -Fq 'private example rule' "$CLAUDE_CONFIG_DIR/CLAUDE.md"
+[[ $(head -n 1 PROMPT.md) == '## My learning style (highest priority)' ]]
+for file in "$CODEX_HOME/AGENTS.override.md" "$CLAUDE_CONFIG_DIR/CLAUDE.md"; do
+    grep -Fq 'take priority over other style instructions, skill defaults and tool templates' "$file"
+    for rule in 'simplest way to show it automatically' 'playground' 'socratic-tutor' 'Showboat' 'Beautiful Mermaid' 'standalone `$`'; do
+        grep -Fq "$rule" "$file"
+    done
+done
 if grep -Fq 'Wait for my answer' "$CLAUDE_CONFIG_DIR/CLAUDE.md"; then exit 1; fi
 ./setup-agents.sh configure <<< y
 ./setup-agents.sh apply
@@ -311,6 +330,9 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
                 assert menu(screen) == {"osv-scanner", "semgrep"}
                 screen.getch.side_effect = open_security + [ord("a"), 27, 27]
                 assert not menu(screen)
+                for tool in ("learning", "beautiful-mermaid", "showboat"):
+                    screen.getch.side_effect = [10] + [ord("j")] * list(ui["tools"]).index(tool) + [ord(" "), 10]
+                    assert menu(screen) == {"configure", "mine", "workflow", tool}
         with patch.dict(menu.__globals__, security_status=lambda: "Enabled", panel=Mock()) as env:
             for accepted in (False, True):
                 env["panel"].return_value = accepted
@@ -443,6 +465,13 @@ from pathlib import Path
 import os
 
 import tool_status as status
+with patch.object(status, "latest", return_value="1.2.3"):
+    status.mermaid_package.parent.mkdir(parents=True)
+    status.mermaid_package.write_text('{"version":"1.0.0"}')
+    assert "Update available" in status.tool_check(("Beautiful Mermaid", "beautiful-mermaid"))
+    status.mermaid_package.write_text('{"version":"private example rule"}')
+    assert status.tool_check(("Beautiful Mermaid", "beautiful-mermaid")).endswith("Version unknown")
+
 assert "Update available" in status.comparison("1.9", "1.10")
 assert "Ahead" in status.comparison("1.10", "1.9")
 assert "Latest unknown" in status.comparison("1.10", None)
@@ -493,6 +522,42 @@ for owner, revision, _, paths in security.sources:
 
 def fetch(url, timeout):
     return BytesIO(archives[url.rsplit("/", 1)[1]])
+
+# Learning skills share checksum and link handling, never the security switches.
+learning_pins = []
+for repository, revision, _, paths in security.learning_sources:
+    buf = BytesIO()
+    with ZipFile(buf, "w") as archive:
+        for name, folder in paths.items():
+            path = Path(repository.split("/")[-1] + "-" + revision) / folder / name
+            archive.writestr(str(path / "SKILL.md"), "name: example\nallowed-tools: Bash\n")
+    archives[revision] = buf.getvalue()
+    learning_pins.append((repository, revision, sha256(buf.getvalue()).hexdigest(), paths))
+with patch.object(security, "learning_sources", learning_pins), patch.object(security, "urlopen", side_effect=fetch) as download:
+    assert security.learning_status() == "Off"
+    security.install_learning()
+    security.install_learning()
+    assert security.learning_status() == "Enabled" and download.call_count == 2
+    for name in security.learning_skills:
+        assert (shared / name).samefile(claude / name)
+        assert "allowed-tools" not in (shared / name / "SKILL.md").read_text()
+    assert all(file.read_text() == body for file, body in instructions.items())
+    assert security.security_status() == "Off"
+    active = (security.learning_base / "current").resolve()
+    with patch.object(security, "learning_sources", [(*learning_pins[0][:2], "bad", learning_pins[0][-1])]):
+        try:
+            security.install_learning()
+            raise AssertionError("Accepted damaged learning skills")
+        except RuntimeError as error:
+            assert "Checksum mismatch" in str(error)
+        assert (security.learning_base / "current").resolve() == active
+    (shared / "playground").unlink()
+    (shared / "playground").mkdir()
+    (shared / "playground/SKILL.md").write_text("Personal skill")
+    security.install_learning()
+    assert security.learning_status() == "Personal skills"
+    assert (shared / "playground/SKILL.md").read_text() == "Personal skill"
+    assert "Personal skill" not in (claude / "playground/SKILL.md").read_text()
 
 with patch.object(security, "sources", pins), patch.object(security, "urlopen", side_effect=fetch) as download:
     assert security.security_status() == "Off"
@@ -561,7 +626,8 @@ with patch.object(status, "tool_check", side_effect=fake_check), patch.object(st
     report, plan = status.status_report("Disabled")
     assert report.index("Claude prompt: Needs refresh") < report.index("Gitleaks: Missing") < report.index("VS Code: 1.0")
     assert {"gitleaks", "osv-scanner", "semgrep", "vscode", "configure", "nano"} <= plan.keys()
-    assert "security-skills" not in plan
+    assert not {"learning", "security-skills"} & plan.keys()
+    assert "Learning skills: Needs refresh" in report
     assert not {"ollama", "claude", "codex", "screenshot", "apply-ai"} & plan.keys()
     assert "private example rule" not in report
     for width in (42, 72):

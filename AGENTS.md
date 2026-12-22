@@ -28,6 +28,8 @@ Test both “Modify Chrinux with AI” choices with stub CLIs from outside the c
 
 Capture README demos from an isolated terminal with a temporary home and simulated network and service operations. Review frames for private details and check that the offline guide skips image markup.
 
+Keep learning preferences first in PROMPT.md under **My prompts**. They take priority over other style and tool defaults. Preserve automatic explanation choices, short answers, the standalone `$` expansion and the separate local ai modes. Check learning skills with pinned, simulated archives independently of security rules. Test both agents, existing skills, repeat installs and bad checksums. Stub npm, Node and uv. Keep learning skills out of batch updates.
+
 ## Personal Linux commands
 
 Test Chrome package selection with stub downloads and package managers. Keep browser installation opt-in.
