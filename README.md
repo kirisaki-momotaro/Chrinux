@@ -135,6 +135,8 @@ Press **P** and choose a file. **Enter** pulls GitHub main with a fast-forward a
 | [PROMPT.md](PROMPT.md) | `chrinux prompt mine` | Refreshes enabled Codex and Claude preferences when **My prompts** is on. New agent sessions load them. |
 | [AI_PROMPT.md](AI_PROMPT.md) | `chrinux prompt ai` | Updates the four local ai modes and backs up any previous prompt. |
 
+A spinning cassette shows which prompt is loading, when Chrinux checks GitHub access and when it pushes changes. The tape shows activity, not a percentage. Small terminals and redirected output use plain text.
+
 **Saving and exiting Nano automatically commits and pushes that file to public GitHub main.** Review your edits before saving. Exit without saving to leave Git unchanged. A GitHub no-reply email is required. Offline access, existing edits to that file, local commits ahead of GitHub or failed access checks block the editor. Automatic checks cannot detect every private detail.
 
 If the push fails, your changes stay local. Check `git status` and `git log origin/main..HEAD` before retrying. Chrinux never force-pushes. Edits made outside these editors stay local until you explicitly publish them with `chrinux prompt push` or `chrinux prompt push-ai`. Use `chrinux prompt pull` to refresh enabled agent rules and `chrinux prompt apply-ai` to install the ai template manually. Project guidance remains available via `chrinux project`.

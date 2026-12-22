@@ -173,6 +173,29 @@ with patch.dict(ui["offer_default_zsh"].__globals__, confirm=Mock(), run=Mock())
     ui["offer_default_zsh"]()
     assert env["confirm"].call_count == 2
 
+# The cassette must leave the terminal usable even if Git is interrupted.
+import io
+import os
+from terminal_ui import prompt_tape
+
+output = io.StringIO()
+with patch("sys.stdout", output):
+    with prompt_tape("PROMPT.md", "Checking push access..."):
+        pass
+assert output.getvalue() == "PROMPT.md - Checking push access...\n"
+for size in [(50, 21), (80, 27)]:
+    with patch("sys.stdout") as out, patch("shutil.get_terminal_size", return_value=size), \
+         patch.dict(os.environ, TERM="xterm", NO_COLOR="1"):
+        out.encoding = "utf-8"
+        try:
+            with prompt_tape("AI_PROMPT.md", "Loading...", editing=True):
+                raise KeyboardInterrupt
+        except KeyboardInterrupt:
+            pass
+        frame = "".join(call.args[0] for call in out.write.call_args_list)
+        assert "AI_PROMPT.md" in frame and "publishes publicly" in frame
+        assert not any(code in frame for code in ("\033[91m", "\033[92m", "\033[93m")) and frame.endswith("\033[?25h\033[?1049l")
+
 screen = Mock()
 screen.getmaxyx.return_value = (24, 80)
 with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", create=True), patch.object(curses, "has_colors", return_value=False):
@@ -412,7 +435,9 @@ STUB
     [[ ! -e $HOME/opened ]]
     rm "$HOME/offline"
     grep -Fxq upstream PROMPT.md
-    EDIT=changed python3 -B agent_prompt.py mine
+    EDIT=changed python3 -B agent_prompt.py mine > "$HOME/transfer"
+    grep -Fq "PROMPT.md - Checking push access" "$HOME/transfer"
+    grep -Fq "PROMPT.md - Pushing to public GitHub main" "$HOME/transfer"
     [[ $(<"$HOME/scanned") == PROMPT.md && $(git diff --cached --name-only) == other ]]
     [[ $(git --git-dir="$HOME/remote" log -1 --format=%s) == "docs: Update PROMPT.md" ]]
     EDIT=example python3 -B agent_prompt.py ai

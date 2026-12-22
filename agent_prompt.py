@@ -1,4 +1,5 @@
 """Manage the command workflow, personal preferences and local project guidance."""
+from contextlib import nullcontext
 import os
 from pathlib import Path
 import re
@@ -8,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from terminal_ui import confirm
+from terminal_ui import confirm, prompt_tape
 
 repo = Path(__file__).resolve().parent
 personal = repo / "PROMPT.md"
@@ -121,11 +122,18 @@ def configure(enabled):
     refresh(enabled)
 
 
-def git(*args):
+def git(*args, progress=None):
     if args[0] in ("pull", "fetch", "push"):
         # Fail closed on unreachable remotes instead of waiting for credentials.
-        return subprocess.check_output(["git", *args], cwd=repo, text=True, timeout=45,
-                                       env=dict(os.environ, GIT_TERMINAL_PROMPT="0")).strip()
+        with progress or nullcontext():
+            result = subprocess.run(["git", *args], cwd=repo, text=True, timeout=45,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE if progress else None,
+                                    env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+        # Keep errors visible after the animation restores the original screen.
+        if result.returncode and result.stderr:
+            print(result.stderr, end="", file=sys.stderr)
+        result.check_returncode()
+        return result.stdout.strip()
     return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
 
@@ -204,13 +212,14 @@ def sync_editor(path):
         sys.exit(f"Review local changes to {path.name} first. Press D to see them.")
     if not private_email():
         sys.exit("Set a GitHub no-reply email for this checkout before auto-publishing.")
-    print("Checking GitHub access and syncing main...", flush=True)
-    git("pull", "--ff-only", "origin", "main")
+    git("pull", "--ff-only", "origin", "main",
+        progress=prompt_tape(path.name, "Loading from GitHub main...", editing=True))
     base = git("rev-parse", "HEAD")
     if base != git("rev-parse", "FETCH_HEAD"):
         sys.exit("Local commits need review. No automatic push.")
     # A public repository can be readable even when this account cannot push.
-    git("push", "--dry-run", "origin", "HEAD:refs/heads/main")
+    git("push", "--dry-run", "origin", "HEAD:refs/heads/main",
+        progress=prompt_tape(path.name, "Checking push access...", editing=True))
     if path.is_symlink() or not path.is_file() or git("status", "--porcelain", "--", path.name):
         sys.exit("Review the local prompt file before editing.")
     return base
@@ -254,7 +263,9 @@ def publish(path, *, editor_base=None):
                  r"(?:token|secret|password|api[_-]?key)\s*['\"]?\s*[:=]\s*\S+")
     if re.search(sensitive, contents.decode(), re.IGNORECASE):
         sys.exit("Possible sensitive information. Review the file locally.")
-    git("fetch", "origin", "main")
+    prompt = path in (personal, workflow, ai_template)
+    git("fetch", "origin", "main",
+        progress=prompt_tape(name, "Checking for newer changes...") if prompt else None)
     base = git("rev-parse", "HEAD")
     if base != git("rev-parse", "FETCH_HEAD") or (editor_base and editor_base != base):
         sys.exit("Local and remote main differ. Sync the checkout before publishing.")
@@ -282,7 +293,7 @@ def publish(path, *, editor_base=None):
         sys.exit("The checkout changed during review. Run the command again.")
     if not tracked:
         git("add", "--intent-to-add", "--", name)
-    message = f"docs: Update {path.name}" if path in (personal, workflow, ai_template) else f"feat: Update {path.name} command"
+    message = f"docs: Update {path.name}" if prompt else f"feat: Update {path.name} command"
     if editor_base and not shutil.which("gitleaks"):
         print("Gitleaks unavailable. Only built-in privacy checks ran.", file=sys.stderr)
     elif editor_base:
@@ -303,7 +314,8 @@ def publish(path, *, editor_base=None):
         check_remote()
         if git("log", "-1", "--format=%ae%n%ce", commit).count("@users.noreply.github.com") != 2:
             sys.exit("Review the local commit identity before pushing.")
-    git("push", "origin", commit + ":refs/heads/main")
+    git("push", "origin", commit + ":refs/heads/main",
+        progress=prompt_tape(name, "Pushing to public GitHub main...") if prompt else None)
     print("Published", commit[:8])
     return True
 
@@ -386,7 +398,8 @@ def main(args):
             details += "Refresh enabled prompts for both agents on this machine."
         if not confirm("Pull Chrinux updates?", details):
             return
-        git("pull", "--ff-only", "origin", "main")
+        git("pull", "--ff-only", "origin", "main",
+            progress=prompt_tape("PROMPTS", "Syncing from GitHub main...") if args == ["pull"] else None)
         if args == ["update"]:
             subprocess.run([repo / "install.sh", "--update"], cwd=repo, check=True)
             return

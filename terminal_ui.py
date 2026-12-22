@@ -1,8 +1,67 @@
 """Keyboard dialogs shared by the setup menu and Git actions."""
 import curses
+from contextlib import contextmanager
 import os
+import shutil
 import sys
 import textwrap
+import threading
+
+
+@contextmanager
+def prompt_tape(name, message, *, editing=False):
+    """Spin the cassette only while a prompt transfer is running."""
+    width, height = shutil.get_terminal_size()
+    if (not sys.stdout.isatty() or os.getenv("TERM", "dumb") == "dumb"
+            or width < 46 or height < 14 or (sys.stdout.encoding or "").lower() != "utf-8"):
+        print(f"{name} - {message}", flush=True)
+        yield
+        return
+
+    gold, mint, peach, reset = ("\033[93m", "\033[92m", "\033[91m", "\033[0m")
+    if "NO_COLOR" in os.environ:
+        gold = mint = peach = reset = ""
+    stop = threading.Event()
+
+    def draw(tick):
+        # A moving stripe indicates activity without inventing a completion percentage.
+        reel = "|/-\\"[tick % 4]
+        tape = ("░▒▓█▓▒░ " * 3)[tick % 8:][:14]
+        rows = [
+            (gold, "╭──────────────────────────────────╮"),
+            (gold, "│  CHRINUX                  ▰▰▰ A  │"),
+            (peach, "│  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  │"),
+            (mint, f"│{name:^34}│"),
+            (gold, f"│   ( {reel} )  {tape}  ( {reel} )   │"),
+            (gold, "│    ╭────────────────────────╮    │"),
+            (gold, "╰────┴──●─────▪──────▪─────●──┴────╯"),
+            (mint, ""),
+            (mint, message),
+            (peach, "Save + exit publishes publicly on GitHub"
+             if editing else "GitHub  /  main"),
+        ]
+        top = (height - len(rows)) // 2
+        print("".join(f"\033[{top+i+1};{(width-len(line))//2+1}H{color}{line}"
+                      for i, (color, line) in enumerate(rows)) + reset, end="", flush=True)
+
+    def spin():
+        tick = 0
+        while not stop.wait(0.13):
+            tick += 1
+            draw(tick)
+
+    # Keep Git on the main thread so Ctrl+C still interrupts the transfer.
+    worker = threading.Thread(target=spin, daemon=True)
+    try:
+        print("\033[?1049h\033[2J\033[?25l", end="")
+        draw(0)
+        worker.start()
+        yield
+    finally:
+        stop.set()
+        if worker.is_alive():
+            worker.join()
+        print("\033[?25h\033[?1049l", end="", flush=True)
 
 
 def setup_keyboard():
