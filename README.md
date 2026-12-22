@@ -59,6 +59,8 @@ The top line counts individual checks, including service and configuration check
 - **Up to date** compares versions. Ollama server connectivity and Codebase Memory auto-index are checked separately. Cached Ponytail versions do not prove the plugin is enabled. The checks do not test account sign-in or launch graphical apps.
 - Chrinux compares its commit to GitHub main, installed command files to the local checkout and both agents’ managed instructions to the current prompt. External commands take priority when they appear earlier on PATH.
 
+The spaniel stays beside the tool list. During the brief neon samurai intro after selection, press Enter to skip ahead or Esc to cancel. The animation ends before installers take over the terminal.
+
 Optional tools start unchecked. **Detected** means Chrinux found the tool on this machine. Selecting it runs the latest installer. Tools managed by another package manager may have a separate copy on PATH.
 
 | Optional selection | Setup |

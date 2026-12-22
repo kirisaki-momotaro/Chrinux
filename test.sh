@@ -211,6 +211,9 @@ with patch.object(curses, "COLORS", 256, create=True), patch.object(curses, "ini
     portrait = Mock(encoding="UTF-8")
     ui["mascot"](portrait, 0, 0, ui["SPANIEL"], palette, True)
     ui["lucky_cat"](portrait, 0, 0, 3, palette)
+    assert ui["samurai"](0) != ui["samurai"](1)
+    for tick in range(14):
+        ui["mascot"](portrait, 0, 0, ui["samurai"](tick), palette, True)
     palette("ink", "cream")
     assert not {call.args[0] for call in init.call_args_list}.intersection(range(58, 63))
 
@@ -232,6 +235,16 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
         assert painted.count("║") == 2 * len(ui["dashboard"])
         assert any("▄▄█" in call.args[2] for call in screen.addnstr.call_args_list)
         assert any("▀▀█" in call.args[2] for call in screen.addnstr.call_args_list)
+        # Keep the original dog on both the home and tool selection screens.
+        with patch.dict(menu.__globals__, mascot=Mock()) as env:
+            screen.getch.side_effect = [10, ord("q")]
+            assert not menu(screen)
+            dog = ui["SPANIEL_FACE" if size[1] == 50 else "SPANIEL"]
+            assert [call.args[3] for call in env["mascot"].call_args_list] == [dog, dog]
+        for key, proceed in [(10, True), (27, False), (ord("q"), False)]:
+            screen.getch.side_effect = [-1, key]
+            assert ui["setup_intro"](screen) is proceed
+            screen.timeout.assert_called_with(-1)
     # A key during the bounce is handled immediately and dialogs get blocking input.
     screen.getch.side_effect = [-1, curses.KEY_DOWN, 10, 10]
     assert menu(screen) == "mine"
@@ -420,6 +433,13 @@ with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, PATH=folder
     (Path(folder) / "codex").unlink()
     assert ui["main"]() == 0
     assert "Install or update tools" in choose.call_args_list[-2].args[2]
+
+# Cancelling the intro returns home before any package or prompt changes.
+with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), patch("sys.argv", ["setup.py"]), \
+     patch.dict(ui["main"].__globals__, run_selection=Mock()) as env, \
+     patch.object(curses, "wrapper", side_effect=[{"commands"}, False, set()]):
+    assert ui["main"]() == 0
+    env["run_selection"].assert_not_called()
 
 # Updates replace the running menu. Editors resume on the same row without stdin prompts.
 with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), patch("sys.argv", ["setup.py"]), \

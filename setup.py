@@ -163,6 +163,7 @@ PALETTE = {
     "n": (235, 0), "k": (232, 0), "s": (241, 4), "r": (160, 1),
     "honey": (222, 3), "mint": (121, 2), "lilac": (183, 5),
     "wood": (173, 3), "y": (220, 3),
+    "m": (201, 5), "p": (51, 6), "v": (99, 5), "f": (198, 5), "u": (141, 5),
     "cream": (230, 7), "peach": (216, 3), "ink": (235, 0),
 }
 
@@ -199,7 +200,7 @@ def mascot(screen, top, left, sprite, style, color):
             if a == b == " ":
                 continue
             if not color:
-                char = (" ", "▄", "▀", "█")[2 * (a in "ahgcwr") + (b in "ahgcwr")]
+                char = (" ", "▄", "▀", "█")[2 * (a in "ahgcwrmpyfu") + (b in "ahgcwrmpyfu")]
                 paint = 0
             elif a == " ":
                 char, paint = "▄", style(b)
@@ -208,6 +209,71 @@ def mascot(screen, top, left, sprite, style, color):
             else:
                 char, paint = "▀", style(a, b)
             screen.addstr(top + row // 2, left + column, char, paint)
+
+
+def samurai(tick):
+    """Layer the swordsman, windblown scarf and falling petals over a neon sun."""
+    shadow = [
+        "", "", "              kkk", "            kkkkkkk",
+        "          kkkkkkkkkkk", "        kkkkkkkkkkkkkkk",
+        "      kkkkkkkkkkkkkkkkkkk", "           kkkkkkkk",
+        "            kkkkkpk", "           kkkkkkk",
+        "           fffffff", "          kkkkkkkk",
+        "         kkkkkkkkkk", "        kkkkkkkkkkkk",
+        "       kkkkkkkkkkkkkk", "       kkkkkkkkkkkkkkk",
+        "       kkk kkkkkkkkkkkk", "          kkkkkkkkk kk",
+        "         kkkkkkkkkkk", "        kkkkkkkkkkkkk",
+        "       kkkkkkkkkkkkkkk", "         kkk     kkk",
+        "       kkkkk     kkkkk", "   vvvvvvvvvvvvvvvvvvvvvvvv",
+    ]
+    rows = []
+    for y, row in enumerate(shadow):
+        sky = "p" if y < 5 else "u" if y < 10 else "m" if y < 16 else "f"
+        pixels = list(row.ljust(31))
+        for x in range(31):
+            if pixels[x] == " " and (x - 15)**2 + (y - 11)**2 < 121:
+                pixels[x] = sky
+        # A glint runs from the sword guard to the tip.
+        if 7 <= y <= 16:
+            pixels[37 - y] = "w" if (tick + y) % 12 < 2 else "p"
+        if y == 16:
+            pixels[20:23] = "yky"
+        for x in range(10):
+            if y == 10 + (0, 1, 1, 0, -1, -1)[(x + tick) % 6]:
+                pixels[x] = "f"
+        if y == 10:
+            pixels[9:11] = "ff"
+        for x in (2, 6, 25, 28):
+            if (tick + x * 7) % 22 == y and pixels[x] != "k":
+                pixels[x] = "p"
+        rows.append("".join(pixels))
+    return rows
+
+
+def setup_intro(screen):
+    """Finish the animation before handing the terminal to interactive installers."""
+    setup_keyboard()
+    color = curses.has_colors() and not os.getenv("NO_COLOR")
+    if color:
+        curses.use_default_colors()
+    style = terminal_palette(color)
+    screen.timeout(90)
+    try:
+        for tick in range(14):
+            height, width = screen.getmaxyx()
+            if height < 18 or width < 34 or "UTF" not in str(screen.encoding).upper():
+                break
+            screen.erase()
+            y = (height - 16) // 2
+            mascot(screen, y, (width - 31) // 2, samurai(tick), style, color)
+            screen.addstr(y + 13, width // 2 - 10, "侍  /  CHRINUX SETUP", style("p"))
+            screen.addstr(y + 15, width // 2 - 15, "Preparing setup...   Esc cancel", style("u"))
+            key = screen.getch()
+            if key != -1:
+                return key not in (27, ord("q"))
+        return True
+    finally:
+        screen.timeout(-1)
 
 
 def lucky_cat(screen, y, x, tick, style):
@@ -611,6 +677,8 @@ def main():
                 curses.wrapper(panel, "Prompt sync stopped", str(error))
             except (OSError, subprocess.SubprocessError, UnicodeError):
                 curses.wrapper(panel, "Prompt sync stopped", "Check GitHub access, Git status and local files. Saved edits stay local if the push failed.")
+            continue
+        if isinstance(selected, set) and not curses.wrapper(setup_intro):
             continue
         os.environ["PATH"] = local_bin + ":" + original_path
         result = run_selection(selected, local_bin, original_path)
