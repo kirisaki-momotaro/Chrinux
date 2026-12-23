@@ -128,3 +128,25 @@ Makefile
 Always update readme when needed
 
 Check how each project runs in development and production. Verify database, container and reverse proxy details before making assumptions.
+
+when i turn something off from chrinux dont use it even if i mentioned it above, check whats available and enabled on this machine first. if you cant use something that matters for verifying the work tell me what you couldnt check. dont skip the privacy checks or the checks before committing
+
+when in operator mode use the enabled agents depending on what the task is, dont spawn agents just for the sake of spawning agents. if an agent is off do that part yourself. for big changes use architect first and split the work between frontend-implementer and backend-implementer where it makes sense
+
+use superpowers if enabled, use brainstorming and writing-plans when theres actual decisions to make, systematic-debugging for bugs and test-driven-development for implementing stuff. keep plans local, dont create branches or worktrees or commit or push just because a skill tells you to
+
+give test-designer what i asked for before you show it the implementation. have test-writer write the tests from those scenarios and see them fail for the right reason when applicable. dont change the expected result just to make the tests pass
+
+use ponytail-review when you finish a change, ponytail-audit for a whole repo audit. have code-reviewer check the actual changes and test-reviewer check if the tests would catch the mistakes independently. use security-reviewer when permissions, sensitive data or integrations are involved. have verifier actually run the checks before telling me it works, use verification-before-completion if enabled
+
+use codebase memory to find who calls what and ast-grep when you need to find a code pattern, check the actual lines too. use playwright for checking user flows in the browser if available, record-tutorial when i ask for a tutorial
+
+if plannotator is on automatic and the changes are big or risky enough that i need to see them use chrinux-review after the checks while im here, dont open it from a subagent. if its manual wait for me to ask
+
+use ponytail and codebase memory mcp only when i have them enabled in chrinux. this goes for all agents including the operator. if codebase memory is on check the graph coverage and verify the actual lines. if its off use the source directly. if something is enabled but missing tell me, dont pretend you used it
+
+when you delegate make sure the agent gets my global instructions too, if the client doesnt pass them through automatically include the relevant rules in the task. keep the shared rules here, the agent files are just for what that particular agent does
+
+when using the standalone superpowers skills look them up by name without the superpowers: prefix. use only enabled skills and follow my instructions first
+
+if i ask you to open plannotator in manual mode use plannotator review in the project and wait for my feedback. closing the window doesnt mean i approved anything

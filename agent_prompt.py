@@ -113,17 +113,23 @@ def refresh(enabled):
     if enabled and not body.strip():
         sys.exit("The selected prompt is empty. Check the template before applying.")
     for file in instruction_files():
+        check_block(file, "linux-custom-commands", body)
+    for file in instruction_files():
         replace_block(file, "linux-custom-commands", body)
     choices_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     choices_file.write_text(" ".join(sorted(enabled)) + "\n")
     print("Start new Codex and Claude Code sessions to load the changes.")
 
 
-def configure(enabled):
+def configure(enabled, *, ask=confirm):
+    if "mine" not in enabled and private.with_name("profiles.json").exists():
+        from agent_profiles import preferences
+        if preferences()["agents"]:
+            sys.exit("Disable Chrinux agents before turning off their shared My prompts instructions.")
     removed = prompt_choices() - enabled
     if removed and prompts_installed():
         names = ", ".join(prompt_names[key] for key in sorted(removed))
-        if not confirm("Turn off prompts?", f"Remove {names} from Codex and Claude Code on this machine? Your template files and other instructions stay intact. No keeps your previous prompt settings."):
+        if not ask("Turn off prompts?", f"Remove {names} from Codex and Claude Code on this machine? Your template files and other instructions stay intact. No keeps your previous prompt settings."):
             return
     refresh(enabled)
 
@@ -211,53 +217,80 @@ def private_email():
                for role in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"))
 
 
-def sync_editor(path):
+def sync_editor(path, *, new=False, local=False):
     """Only start Nano from a clean copy of the public branch."""
     check_remote()
-    if git("status", "--porcelain", "--", path.name):
+    name = str(path.relative_to(repo))
+    # A local role may be shared for the first time, but never absorb staged edits.
+    expected = f"?? {name}" if local else ""
+    if git("status", "--porcelain", "--untracked-files=all", "--", name) != expected:
         sys.exit(f"Review local changes to {path.name} first. Press D to see them.")
     if not private_email():
         sys.exit("Set a GitHub no-reply email for this checkout before auto-publishing.")
     git("pull", "--ff-only", "origin", "main",
-        progress=prompt_tape(path.name, "Loading from GitHub main...", editing=True, scene="train"))
+        progress=prompt_tape(path.name, "Loading from GitHub main...", editing=True, scene="crane" if path.parent == repo / "agents" else "train"))
     base = git("rev-parse", "HEAD")
     if base != git("rev-parse", "FETCH_HEAD"):
         sys.exit("Local commits need review. No automatic push.")
     # A public repository can be readable even when this account cannot push.
     git("push", "--dry-run", "origin", "HEAD:refs/heads/main",
         progress=prompt_tape(path.name, "Checking push access...", editing=True))
-    if path.is_symlink() or not path.is_file() or git("status", "--porcelain", "--", path.name):
-        sys.exit("Review the local prompt file before editing.")
+    if (path.parent.is_symlink() or path.is_symlink() or (path.exists() if new else not path.is_file())
+            or git("status", "--porcelain", "--untracked-files=all", "--", name) != expected):
+        sys.exit("Check the selected file. New names must be unused and existing files must be clean.")
     return base
 
 
-def edit_shared(path):
-    """A saved edit publishes only the file opened in this session."""
+def edit_shared(path, *, new=False):
+    """Edit a prompt or role. Compare against the post-pull file so exiting is safe."""
+    role = path.parent == repo / "agents"
     before = path.read_bytes() if path.is_file() and not path.is_symlink() else None
-    base = sync_editor(path)
-    pulled = path.read_bytes() != before
+    local = role and not new and before is not None and not git("ls-files", "--", str(path.relative_to(repo)))
+    base = sync_editor(path, new=new, local=local)
+    if new:
+        path.parent.mkdir(exist_ok=True)
+    original = None if new else path.read_bytes()
     subprocess.run(["bash", repo / "dependencies.sh", "editor"], check=True)
-    print(f"Saving and exiting publishes {path.name} publicly on GitHub.", flush=True)
+    if local:
+        print("Local agent. Review the entire file before sharing it publicly.", flush=True)
+    else:
+        print(f"Saving and exiting publishes {path.name} publicly on GitHub.", flush=True)
     subprocess.run(["nano", path], check=True)
-    if file_diff(path.name):
+    if new and not path.exists():
+        return
+    if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
+        sys.exit("Review the selected file before syncing.")
+    edited = path.read_bytes() != original
+    if edited:
         check_remote()
         if path == ai_template:
             subprocess.run([repo / "commands/ai", "--validate-prompt"], check=True)
-        if not publish(path, editor_base=base):
+        if not publish(path, editor_base=base, first_share=local):
             return
-    elif not pulled:
-        return
-    if path == ai_template:
+    if path == ai_template and (edited or original != before):
         subprocess.run([repo / "commands/ai", "--apply-prompt"], check=True)
-    else:
-        enabled = prompt_choices()
-        if "mine" in enabled:
-            refresh(enabled)
+    sync_roles()
 
 
-def publish(path, *, editor_base=None):
+def sync_roles():
+    """A pull from any shared editor may also bring changes to other roles."""
+    if "mine" in prompt_choices():
+        refresh(prompt_choices())
+    if private.with_name("profiles.json").exists():
+        from agent_profiles import sync
+        sync()
+
+
+def publish(path, *, editor_base=None, delete=False, first_share=False):
     """Review one file and preserve unrelated staged work."""
-    if path.is_symlink() or not path.is_file():
+    role = path.parent == repo / "agents"
+    if role:
+        from agent_profiles import role_file, definition
+        if path != role_file(path.stem) or not editor_base:
+            sys.exit("Select an agent from the Agents menu.")
+        if not delete and path.is_file():
+            definition(path)
+    if path.is_symlink() or not path.is_file() or (delete and not role):
         sys.exit("Choose a regular file.")
     name = str(path.relative_to(repo))
     contents = path.read_bytes()
@@ -276,7 +309,11 @@ def publish(path, *, editor_base=None):
     if base != git("rev-parse", "FETCH_HEAD") or (editor_base and editor_base != base):
         sys.exit("Local and remote main differ. Sync the checkout before publishing.")
     tracked = bool(git("ls-files", "--", name))
-    if tracked:
+    if delete:
+        if not tracked or file_diff(name) or not confirm("Delete shared agent?", f"Delete {name} publicly on GitHub main and remove managed copies on sync?"):
+            return False
+        diff = "Delete " + name
+    elif tracked:
         diff = file_diff(name)
     else:
         diff = "\n".join("+" + line for line in contents.decode().splitlines())
@@ -290,41 +327,70 @@ def publish(path, *, editor_base=None):
     if not hidden_email:
         details += " Your configured email will be public."
     if editor_base:
-        if path not in (personal, ai_template) or not tracked or not hidden_email:
+        if (not role and (path not in (personal, ai_template) or not tracked)) or not hidden_email:
             sys.exit("Check the prompt and Git identity before publishing.")
-        print(diff, flush=True)
+        if first_share:
+            if tracked or not confirm("Publish local agent?", details + "\n\n" + diff):
+                return False
+        else:
+            print(diff, flush=True)
     elif not confirm("Publish to GitHub?", details + "\n\n" + diff):
         return False
     if path.is_symlink() or path.read_bytes() != contents or git("rev-parse", "HEAD") != base:
         sys.exit("The checkout changed during review. Run the command again.")
-    if not tracked:
-        git("add", "--intent-to-add", "--", name)
     message = f"docs: Update {path.name}" if prompt else f"feat: Update {path.name} command"
+    if role:
+        message = f"feat: {'Delete' if delete else 'Update' if tracked else 'Add'} {path.stem} agent"
     if editor_base and not shutil.which("gitleaks"):
         print("Gitleaks unavailable. Only built-in privacy checks ran.", file=sys.stderr)
     elif editor_base:
-        # Scan the exact prompt in a temporary index, leaving other staged work alone.
+        # Scan the selected change in a temporary index, leaving other staged work alone.
         with tempfile.TemporaryDirectory() as temp:
             env = dict(os.environ, GIT_INDEX_FILE=str(Path(temp) / "index"))
-            for command in (["git", "read-tree", base], ["git", "add", "--", name],
+            for command in (["git", "read-tree", base], ["git", "rm", "--cached", "--", name] if delete else ["git", "add", "--", name],
                             ["gitleaks", "git", "--pre-commit", "--redact", "--staged"]):
                 subprocess.run(command, cwd=repo, env=env, check=True)
         if path.read_bytes() != contents or git("rev-parse", "HEAD") != base:
             sys.exit("The checkout changed during the scan.")
-    git("commit", "--only", "-m", message, "--", name)
+    if path.is_symlink() or path.parent.is_symlink() or path.read_bytes() != contents or git("rev-parse", "HEAD") != base:
+        sys.exit("Checkout changed before committing.")
+    if not tracked:
+        git("add", "--intent-to-add", "--", name)
+    if delete:
+        path.unlink()
+    try:
+        git("commit", "--only", "-m", message, "--", name)
+    except (OSError, subprocess.SubprocessError, KeyboardInterrupt):
+        if delete and not path.exists() and not path.is_symlink():
+            path.write_bytes(contents)
+        raise
     commit = git("rev-parse", "HEAD")
     if (git("rev-parse", commit + "^") != base or git("diff", "--name-only", base, commit) != name
-            or subprocess.check_output(["git", "show", f"{commit}:{name}"], cwd=repo) != contents):
+            or (bool(git("ls-tree", commit, "--", name)) if delete else
+                subprocess.check_output(["git", "show", f"{commit}:{name}"], cwd=repo) != contents)):
         sys.exit("Unexpected committed changes. Review the local commit before pushing.")
     if editor_base:
         check_remote()
         if git("log", "-1", "--format=%ae%n%ce", commit).count("@users.noreply.github.com") != 2:
             sys.exit("Review the local commit identity before pushing.")
     git("push", "origin", commit + ":refs/heads/main",
-        progress=prompt_tape(name, "Pushing to public GitHub main...", scene="rocket") if prompt else None)
+        progress=prompt_tape(name, "Pushing to public GitHub main...", scene="maple" if role else "rocket") if prompt or role else None)
     print("Published", commit[:8])
     return True
 
+
+
+def edit_role(name, action):
+    """Keep local switches separate from shared edits and confirmed deletions."""
+    from agent_profiles import role_file
+    path = role_file(name)
+    if action == "delete":
+        if publish(path, editor_base=sync_editor(path), delete=True):
+            sync_roles()
+    elif action in ("edit", "add"):
+        edit_shared(path, new=action == "add")
+    else:
+        sys.exit("Unknown agent action.")
 
 
 def project():
@@ -358,6 +424,14 @@ def project():
 
 
 def main(args):
+    if len(args) == 2 and args[0] == "agent":
+        edit_role(args[1], "edit")
+        return
+    if args == ["apply"]:
+        import agent_profiles as profiles
+        refresh(prompt_choices())
+        profiles.sync()
+        return
     if args in (["mine"], ["--shared"], ["ai"]):
         edit_shared(ai_template if args == ["ai"] else personal)
         return
@@ -399,9 +473,9 @@ def main(args):
         check_remote()
         details = "Fast-forward the Chrinux checkout from GitHub main. "
         if args == ["update"]:
-            details += "Run the updated installer and replace managed command copies with the latest versions."
+            details += "Refresh managed commands, enabled prompts, agents and Superpowers. Keep local choices and private additions."
         else:
-            details += "Refresh enabled prompts for both agents on this machine."
+            details += "Refresh enabled prompts, agents and Superpowers for both clients on this machine."
         if not confirm("Pull Chrinux updates?", details):
             return
         if args == ["update"]:
@@ -411,14 +485,16 @@ def main(args):
         git("pull", "--ff-only", "origin", "main", progress=progress)
         if args == ["update"]:
             subprocess.run([repo / "install.sh", "--update"], cwd=repo, check=True)
-            return
-    elif args and args != ["apply"]:
-        sys.exit("Usage: chrinux prompt [workflow|mine|ai|apply|apply-ai|pull|push|push-workflow|push-ai] or chrinux project")
+        # Run the freshly pulled code, including any updated agent format.
+        subprocess.run([sys.executable, "-B", repo / "agent_prompt.py", "apply"], cwd=repo, check=True)
+        return
+    elif args:
+        sys.exit("Usage: chrinux prompt [workflow|mine|ai|agent NAME|apply|apply-ai|pull|push|push-workflow|push-ai] or chrinux project")
     refresh(prompt_choices())
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except (OSError, EOFError, UnicodeError, subprocess.SubprocessError) as error:
+    except (OSError, EOFError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         sys.exit(f"Chrinux: {error}")

@@ -12,9 +12,9 @@ AI_PROMPT.md holds portable text for the four ai modes. Never copy a local promp
 
 Run `gitleaks git --pre-commit --redact --staged` before committing when installed. Test installer failures with a fake release and preserve the existing binary on checksum mismatch.
 
-Keep Plannotator opt-in. Install only the verified CLI and pinned manual Codex review skill in dependencies.sh. Preserve external binaries, personal skills, hooks and settings. Test both Linux architectures, failed checksums and repeat installs offline. Keep first installation out of U and skip prompt refresh when selecting Plannotator alone.
+Keep Plannotator opt-in. Install only the verified CLI and pinned manual Codex review skill in dependencies.sh. The separate chrinux-review skill belongs to automatic mode only. Preserve external binaries, personal skills, hooks and settings. Test both Linux architectures, failed checksums and repeat installs offline. Keep first installation out of U and skip prompt refresh when selecting Plannotator alone.
 
-Keep the Security checklist independent of tools and prompts. Test OSV-Scanner and Gitleaks with fake GitHub releases and Semgrep with stub uv. V and U share scanner checks. Only explicit confirmation in Security may enable the agent rules. Keep the read-only review in security-checks/SKILL.md. Pin and verify upstream archives in security.py, strip permission grants and preserve personal skills and unrelated instructions. In isolated agent homes, test repeat installs, damaged downloads and disabling only the chrinux-security block. Never run scans on a user's project during setup.
+Keep scanners under Tools → Security and skill switches under Skills → Security. Put the local Security rules switch first in Prompts, above the two shared editors. Test OSV-Scanner and Gitleaks with fake GitHub releases and Semgrep with stub uv. V and U share scanner checks. Only explicit confirmation in Prompts may enable the agent rules. Keep the read-only review in security-checks/SKILL.md. Pin and verify upstream archives in security.py, strip permission grants and preserve personal skills and unrelated instructions. In isolated agent homes, test repeat installs, damaged downloads and disabling only the chrinux-security block. Never run scans on a user's project during setup.
 
 Validate both agents' markers before installing. Keep personal skills separate between agents, repair incomplete managed releases and preserve external scanner installations. Test all three cases offline.
 
@@ -24,7 +24,7 @@ Keep prompt actions in one menu each. Preserve the private preferences file when
 
 Use the same read-only scan for V and U. Test the lucky cat, sushi conveyor and Ollama startup cup with stubs. Keep menu colors separate from dialog pairs 58–62 and verify the speech bubble after closing status. Test missing and outdated tools, skipped unknown versions, prompt differences, cancellation and confirmed batch installation with stubs. Preserve disabled prompts and external commands.
 
-Never replace the spaniel on any menu. Keep the neon samurai in the separate setup intro only. Verify the 47-column scene at 50×21 and 80×27, Enter to skip and Esc to cancel before running any installer.
+Keep switches inside the active curses session, including confirmations. Check that toggles never exit to the shell or clear queued installs. Use checkboxes only for install selection. Tools and Skills each scroll continuously past non-selectable category headings. Align every switch at the same column on the right, with muted green ON and red OFF on the row’s own background. Keep detection separate from preferences so a missing tool can still be enabled. Use the speech bubble for context and the next action. Check the first and last rows at 50×21 and 80×27. Use darker text on the honey selection and retain all labels in monochrome. Keep V as a shortcut and group SSH and help together. Never replace the spaniel on any menu. Keep the neon samurai in the separate setup intro only. Verify the 47-column scene at 50×21 and 80×27, Enter to skip and Esc to cancel before running any installer.
 
 Keep [fzf](README.md#terminal-search-and-utilities) in base command setup for Bash and Zsh. Test Ctrl+R without the optional Zsh plugins. Keep Yazi, Delta, Lazygit, Lazydocker and Bandwhich individually selectable. Preserve external installs and verify release checksums before replacement. Bandwhich 0.23.1 lacks GitHub digests, so its fallback hashes apply only to those exact archives. Never grant capture privileges automatically.
 
@@ -35,6 +35,14 @@ Test both “Modify Chrinux with AI” choices with stub CLIs from outside the c
 Capture README demos from an isolated terminal with a temporary home and simulated network and service operations. Review frames for private details and check that the offline guide skips image markup.
 
 Keep learning preferences first in PROMPT.md under **My prompts**. They take priority over other style and tool defaults. Preserve automatic explanation choices, short answers, the standalone `$` expansion and the separate local ai modes. Check learning skills with pinned, simulated archives independently of security rules. Test both agents, existing skills, repeat installs and bad checksums. Stub npm, Node and uv. Keep learning skills out of batch updates.
+
+## Shared agents and switches
+
+PROMPT.md owns universal agent behavior, including how to respect the local Ponytail and Codebase Memory MCP switches. Both are optional. Keep the two Codebase Memory entries on one preference. Test that disabled tools stay off after sync and are excluded from automatic updates. Keep role files under agents/ focused on their own work. Never duplicate shared prose in the generator. Preserve the user’s existing wording. Keep the two shared prompt editor choices.
+
+agent_profiles.py generates both client formats and keeps preferences machine-local. Test enable, disable, conflict, damaged settings, optional tools missing, opt-in automatic Plannotator review and pinned Superpowers links with isolated homes. Preserve personal files and keep disabled links off across updates. setup.py owns menu actions and terminal_ui.py owns the crane, maple and bamboo scenes.
+
+Use agent_prompt.py for public role editing. Validate nested paths before any Git action. Route Enter and `chrinux prompt agent NAME` through the same Nano editor as the shared prompts. Require full-file confirmation for first publication of an existing untracked role. Preserve dirty tracked files. Save publishes just the selected definition and deletion needs confirmation. Test adds, edits, cancellations, deletion, privacy failures and sync against a disposable bare remote. Never publish real test data. Keep machine choices out of Git.
 
 ## Personal Linux commands
 

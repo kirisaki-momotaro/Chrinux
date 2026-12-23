@@ -444,7 +444,7 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
         width = 50 if size[1] == 50 else 74
         assert "╔" + "═" * (width - 2) + "╗" in painted
         assert "╚" + "═" * (width - 2) + "╝" in painted
-        assert painted.count("║") == 2 * len(ui["dashboard"])
+        assert painted.count("║") == 2 * min(len(ui["dashboard"]), size[0] - 12)
         assert any("▄▄█" in call.args[2] for call in screen.addnstr.call_args_list)
         assert any("▀▀█" in call.args[2] for call in screen.addnstr.call_args_list)
         # Keep the original dog on both the home and tool selection screens.
@@ -453,61 +453,69 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
             assert not menu(screen)
             dog = ui["SPANIEL_FACE" if size[1] == 50 else "SPANIEL"]
             assert [call.args[3] for call in env["mascot"].call_args_list] == [dog, dog]
-        open_security = [curses.KEY_DOWN] * list(ui["dashboard"]).index("security") + [10]
+        tool_order = [name for members in ui["tool_groups"].values() for name in members]
+        open_security = [10] + [curses.KEY_DOWN] * tool_order.index("osv-scanner")
         for color in (True, False):
             with patch.dict(os.environ, NO_COLOR="" if color else "1"), patch.object(curses, "has_colors", return_value=True), \
                  patch.object(curses, "start_color"), patch.object(curses, "use_default_colors"), \
-                 patch.object(curses, "COLORS", 256, create=True), patch.object(curses, "init_pair"), \
+                 patch.object(curses, "COLORS", 256, create=True), patch.object(curses, "init_pair") as colors, \
                  patch.object(curses, "color_pair", side_effect=lambda n: n):
+                screen.addstr.reset_mock()
+                screen.getch.side_effect = [ord("j"), 10, ord("q")]
+                assert not menu(screen)
+                labels = [c.args for c in screen.addstr.call_args_list if c.args[2] == "(ON)"]
+                if color:
+                    pairs = {c.args[0]: c.args[1:] for c in colors.call_args_list}
+                    assert [pairs[row[3]] for row in labels[:2]] == [(22, 222), (108, -1)]
+                else:
+                    assert not labels
+                screen.addstr.reset_mock()
                 screen.getch.side_effect = open_security + [ord("a"), 10]
-                assert menu(screen) == set(ui["security"])
-                assert any(call.args[2] == " Security" for call in screen.addnstr.call_args_list)
+                assert menu(screen) == {"osv-scanner", "semgrep", "gitleaks"}
+                assert any(call.args[2].startswith(" Security  ") for call in screen.addstr.call_args_list)
+                assert any(c.args[2] == "(ON)" for c in screen.addstr.call_args_list) == color
+                screen.getch.side_effect = open_security + [ord("a"), curses.KEY_END, ord("k"), ord("k"), 32, 10]
+                assert menu(screen) == {"osv-scanner", "semgrep", "gitleaks", "nvidia"}
                 screen.getch.side_effect = open_security + [ord(" "), curses.KEY_DOWN, ord(" "), 10]
                 assert menu(screen) == {"osv-scanner", "semgrep"}
-                screen.getch.side_effect = open_security + [ord("a"), 27, 27]
+                screen.getch.side_effect = open_security + [ord("a"), 27, 27, 27]
                 assert not menu(screen)
-                for tool in ("learning", "beautiful-mermaid", "showboat"):
-                    screen.getch.side_effect = [10] + [ord("j")] * list(ui["tools"]).index(tool) + [ord(" "), 10]
-                    assert menu(screen) == {"configure", "mine", "workflow", tool}
-                for tool in ("plannotator", "tutorial", "nvidia", "yazi", "delta", "lazygit", "lazydocker", "bandwhich"):
-                    keys = [10] + [ord("j")] * list(ui["tools"]).index(tool)
-                    screen.getch.side_effect = keys + [10]
-                    assert menu(screen) == {tool}
-                    screen.getch.side_effect = keys + [27, 27]
-                    assert not menu(screen)
-                screen.getch.side_effect = [10] + [ord("j")] * list(ui["tools"]).index("tutorial") + [32, ord("j"), 32, 10]
-                assert menu(screen) == {"tutorial", "nvidia"}
-        with patch.dict(menu.__globals__, security_status=lambda: "Enabled", panel=Mock()) as env:
+                for category, tools in ui["tool_groups"].items():
+                    for index, tool in enumerate(tools):
+                        if tool in ui["prompt_names"]:
+                            continue
+                        keys = [10] + [ord("j")] * tool_order.index(tool)
+                        screen.getch.side_effect = keys + [10]
+                        assert menu(screen) == ({"commands", "mine", "workflow", "configure"} if tool == "commands" else {tool})
+                        screen.getch.side_effect = keys + [27, 27, 27]
+                        assert not menu(screen)
+                screen.getch.side_effect = open_security + [32, 27, curses.KEY_HOME, 10, 10]
+                assert menu(screen) == {"commands", "mine", "workflow", "configure"}
+        with patch.dict(menu.__globals__, security_status=lambda: "Enabled", panel=Mock(), configure_security=Mock()) as env, patch.object(ui["profiles"], "apply"):
             for accepted in (False, True):
                 env["panel"].return_value = accepted
-                screen.getch.side_effect = open_security + [ord("d"), ord("q")]
-                assert menu(screen) == ({"disable-security"} if accepted else set())
+                screen.getch.side_effect = [ord("p"), 32, ord("q")]
+                assert not menu(screen)
+                assert env["configure_security"].called == accepted
                 assert env["panel"].call_args.kwargs["confirm"]
+            env["configure_security"].assert_called_once_with(False)
         for key, proceed in [(10, True), (27, False), (ord("q"), False)]:
             screen.getch.side_effect = [-1, key]
             assert ui["setup_intro"](screen) is proceed
             screen.timeout.assert_called_with(-1)
     # A key during the bounce is handled immediately and dialogs get blocking input.
-    screen.getch.side_effect = [-1, curses.KEY_DOWN, 10, 10]
+    screen.getch.side_effect = [-1] + [curses.KEY_DOWN] * list(ui["dashboard"]).index("prompts") + [10, ord("j"), 10]
     assert menu(screen) == "mine"
     screen.timeout.assert_called_with(-1)
     assert any(call.args[2].startswith("█▀") for call in screen.addstr.call_args_list)
     screen.getmaxyx.return_value = (24, 80)
     settings = {"configure", "mine", "workflow"}
-    screen.getch.side_effect = [10, curses.KEY_DOWN, ord(" "), 10]
-    assert menu(screen) == {"configure", "mine"}
-    screen.getch.side_effect = [10, ord("j"), ord(" "), ord("j"), ord(" "), 10]
-    assert menu(screen) == {"configure"}
-    screen.getch.side_effect = [10] + [ord("j")] * 3 + [ord(" "), 10]
-    assert menu(screen) == settings | {"vscode"}
-    screen.getch.side_effect = [10] + [ord("j")] * 4 + [ord(" "), 10]
-    assert menu(screen) == settings | {"zsh"}
-    screen.getch.side_effect = [10, ord("k"), ord(" "), 10]
-    assert menu(screen) == settings | {"screenshot"}
-    screen.getch.side_effect = [10, ord("k"), ord("k"), ord(" "), 10]
-    assert menu(screen) == settings | {"ast-grep"}
-    screen.getch.side_effect = [10] + [ord("j")] * 5 + [ord(" "), 10]
-    assert menu(screen) == settings | {"gitleaks"}
+    with patch.dict(menu.__globals__, configure=Mock()) as env:
+        screen.getch.side_effect = [10, curses.KEY_END, ord("k"), 32, ord("q")]
+        assert not menu(screen)
+        assert env["configure"].call_args.args == ({"mine"},)
+    screen.getch.side_effect = [10, curses.KEY_END, ord("k"), ord("k"), 32, ord("k"), 32, 10]
+    assert menu(screen) == {"tutorial", "nvidia"}
     screen.getch.side_effect = [ord(" "), ord("q")]
     assert not menu(screen)
     screen.getch.side_effect = [ord("p"), ord("k"), 10]
@@ -515,14 +523,71 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     screen.getch.side_effect = [ord("s"), ord("k"), 10]
     assert menu(screen) == "ssh:default"
     with patch.dict(menu.__globals__, panel=Mock()) as env:
-        screen.getch.side_effect = [curses.KEY_UP, 10, 27]
+        screen.getch.side_effect = [curses.KEY_UP, 10, ord("j"), 10, ord("q")]
         assert not menu(screen)
         assert env["panel"].call_args.args[1] == "Chrinux guide"
         assert "!Chrinux home menu" not in env["panel"].call_args.args[2]
-    screen.getch.side_effect = [ord("j"), 10, 10]
+    screen.getch.side_effect = [ord("j")] * list(ui["dashboard"]).index("prompts") + [10, ord("j"), 10]
     assert menu(screen) == "mine"
-    assert list(ui["prompts"]) == ["mine", "ai"]
-    screen.getch.side_effect = [ord("p"), curses.KEY_DOWN, 10]
+    assert list(ui["prompts"]) == ["rules", "mine", "ai"]
+    # Toggling or moving to a longer label must never shift another column.
+    for height, width in [(21, 50), (27, 50), (27, 80)]:
+        screen.getmaxyx.return_value = (height, width)
+        for section, item in [("tools", "vscode"), ("tools", "mine"), ("skills", "plannotator-review"),
+                              ("agents", "architect"), ("prompts", "mine")]:
+            screen.addnstr.reset_mock()
+            screen.addstr.reset_mock()
+            screen.getch.side_effect = [ord("q")]
+            assert not menu(screen, (section, item) if section != "prompts" else item)
+            borders = [c.args[0] for c in screen.addstr.call_args_list if c.args[2] == "║"]
+            rails = [c.args[0] for c in screen.addstr.call_args_list if c.args[2].startswith(("╔", "╚"))]
+            assert sorted(borders) == sorted(list(range(rails[0] + 1, rails[1])) * 2)
+            lines = [c.args[2] for c in screen.addnstr.call_args_list]
+            states = [line for line in lines if line.rstrip().endswith(("(ON)", "(OFF)", "On request", "Automatic"))]
+            assert states and all(line[59 if width == 80 else 35:].strip() in ui["LABEL_COLORS"] for line in states), states
+            if section == "tools":
+                if width == 80:
+                    assert all(line[48:59].rstrip() in ("Detected", "Not found", "GNOME only", "Enabled", "Enable")
+                               for line in states if "[ ]" in line), states
+                if item == "mine":
+                    assert any("My prompts" in line and "[ ]" not in line for line in states)
+                else:
+                    assert any("T toggle on/off" in line for line in lines)
+        for mode, label, next_mode in [("manual", "On request", "Automatic"), ("auto", "Automatic", "Off"),
+                                        ("off", "(OFF)", "On request")]:
+            data = dict(ui["profiles"].preferences(), review=mode)
+            with patch.object(ui["profiles"], "preferences", return_value=data):
+                screen.addstr.reset_mock()
+                screen.addnstr.reset_mock()
+                screen.getch.side_effect = [ord("q")]
+                assert not menu(screen, ("skills", "plannotator-review"))
+                assert any("Plannotator review" in c.args[2] and c.args[2].rstrip().endswith(label)
+                           for c in screen.addnstr.call_args_list)
+                assert any(c.args[2].strip() == "Space for " + next_mode for c in screen.addstr.call_args_list)
+    screen.getmaxyx.return_value = (24, 80)
+    assert {"status", "ssh", "docs", "security"}.isdisjoint(ui["dashboard"])
+    with patch.dict(menu.__globals__, profile_action=Mock()) as env:
+        for section, item, toggle in [("skills", "plannotator-review", 32), ("agents", "architect", 32), ("tools", "showboat", ord("t"))]:
+            screen.getch.side_effect = [toggle, toggle, ord("q")]
+            assert not menu(screen, (section, item))
+            assert [c.args for c in env["profile_action"].call_args_list[-2:]] == [(section, "toggle", item)] * 2
+    # A preference switch must preserve the install queue and the active screen.
+    with patch.object(curses, "wrapper", side_effect=AssertionError("Nested terminal session")):
+        screen.addnstr.reset_mock()
+        screen.getch.side_effect = open_security + [32, ord("t"), ord("j"), 10]
+        assert menu(screen) == {"osv-scanner"}
+        assert "osv-scanner" in ui["profiles"].preferences()["off"]
+        assert any("[x] OSV-Scanner" in c.args[2] and "(OFF)" in c.args[2] for c in screen.addnstr.call_args_list)
+        screen.getch.side_effect = open_security + [ord("t"), ord("q")]
+        assert not menu(screen)
+        assert "osv-scanner" not in ui["profiles"].preferences()["off"]
+    screen.getch.side_effect = [10]
+    assert menu(screen, ("agents", "test-writer")) == ("agents", "edit", "test-writer")
+    screen.getch.side_effect = [ord("x")]
+    assert menu(screen, ("agents", "test-writer")) == ("agents", "delete", "test-writer")
+    screen.getch.side_effect = [ord("j"), 10] + [ord("j")] * 5 + [10]
+    assert menu(screen) == ("skills", "install", "security-checks")
+    screen.getch.side_effect = [ord("p"), curses.KEY_END, 10]
     assert menu(screen) == "ai"
     screen.getch.side_effect = [10]
     assert menu(screen, "ai") == "ai"
@@ -540,7 +605,7 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
     assert not set(ui["dashboard"]).intersection(ui["prompts"])
     assert "edit" not in ui["prompts"] and "agents" not in ui["tools"]
     with patch.dict(menu.__globals__, status_report=Mock(return_value=("summary", {})), panel=Mock()) as env:
-        screen.getch.side_effect = [ord("v")] + [ord("j")] * list(ui["dashboard"]).index("status") + [10, ord("q")]
+        screen.getch.side_effect = [ord("v"), 10, ord("V"), ord("q")]
         assert not menu(screen)
         assert env["panel"].call_count == 2
         env["panel"].assert_called_with(screen, "Installation status", "summary", status=True)
@@ -563,7 +628,7 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
             env["file_diff"].return_value = changes
             box.reset_mock()
             box.getch.side_effect = [curses.KEY_DOWN, curses.KEY_END, 27]
-            screen.getch.side_effect = [ord("p"), ord("d"), curses.KEY_DOWN, 10]
+            screen.getch.side_effect = [ord("p"), curses.KEY_DOWN, ord("d"), curses.KEY_DOWN, 10]
             assert menu(screen) == "ai"
             env["file_diff"].assert_called_with("PROMPT.md")
             rows = [call.args[2] for call in box.addnstr.call_args_list]
@@ -726,6 +791,8 @@ with patch.object(security, "sources", pins), patch.object(security, "urlopen", 
     assert codex_file.read_text() == instructions[codex_file]
     download.assert_not_called()
     claude_file.write_text(instructions[claude_file])
+    security.install_security_skills()
+    assert security.security_status() == "Off"
     security.configure_security(True)
     security.configure_security(True)
     assert download.call_count == len(pins)
@@ -773,7 +840,7 @@ assert "Claude prompt: Needs refresh" in list(status.prompt_checks())
 review_row = "Plannotator: Missing"
 def fake_check(item):
     name, command = item
-    if name in status.terminal_releases or name == "fzf":
+    if name in status.terminal_releases or name in ("fzf", "Codebase Memory"):
         return name + ": Missing"
     return {"Nano": "Nano: 1.0   Update available to 2.0 (APT nano)",
             "Plannotator": review_row,
@@ -787,7 +854,15 @@ with patch.object(status, "tool_check", side_effect=fake_check), patch.object(st
     assert {"gitleaks", "osv-scanner", "semgrep", "vscode", "configure", "nano"} <= plan.keys()
     assert {"yazi", "delta", "lazygit", "lazydocker", "bandwhich"} <= plan.keys()
     assert "fzf: Missing" in plan["commands"]
+    assert {"memory", "ponytail"} <= plan.keys()
+    disabled = dict(status.profiles.preferences(), off=["memory", "ponytail"])
+    with patch.object(status.profiles, "preferences", return_value=disabled):
+        report_off, updates = status.status_report("Disabled")
+        assert "Codebase Memory: Missing" in report_off
+        assert not {"memory", "ponytail"} & updates.keys()
+        assert "gitleaks" in updates
     assert "Plannotator: Missing" in report
+    assert "Plannotator review: On request" in report
     assert "Tutorial video tools: Optional install" in report
     assert not {"tutorial", "nvidia"} & plan.keys()
     with patch.object(status, "tutorial_installed", return_value=True):
@@ -820,11 +895,11 @@ with patch.dict(ui["run_selection"].__globals__, install=Mock(), run=Mock(), con
     assert ui["run_selection"]({"plannotator"}, "/bin", "/bin") == 0
     assert ui["run_selection"]({"tutorial", "nvidia"}, "/bin", "/bin") == 0
     env["install"].assert_not_called()
-    assert ui["run_selection"](set(ui["security"]), "/bin", "/bin") == 0
+    assert ui["run_selection"]({"osv-scanner", "semgrep", "gitleaks", "security-skills", "ponytail"}, "/bin", "/bin") == 0
     env["install"].assert_not_called()
     env["confirm"].return_value = True
-    assert ui["run_selection"](set(ui["security"]), "/bin", "/bin") == 0
-    assert {c.args[0] for c in env["install"].call_args_list} == set(ui["security"])
+    assert ui["run_selection"]({"osv-scanner", "semgrep", "gitleaks", "security-skills", "ponytail"}, "/bin", "/bin") == 0
+    assert {c.args[0] for c in env["install"].call_args_list} == {"osv-scanner", "semgrep", "gitleaks", "security-skills", "ponytail"}
     assert call.call_count == 1
 
 with patch.dict(ui["run_selection"].__globals__, confirm=Mock(return_value=True), run=Mock()) as env:
@@ -858,7 +933,7 @@ with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, PATH=folder
     choose.side_effect = ["codex", None, set()]
     (Path(folder) / "codex").unlink()
     assert ui["main"]() == 0
-    assert "Install or update tools" in choose.call_args_list[-2].args[2]
+    assert "under Tools" in choose.call_args_list[-2].args[2]
 
 # Cancelling the intro returns home before any package or prompt changes.
 with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), patch("sys.argv", ["setup.py"]), \
@@ -888,7 +963,9 @@ with patch.dict(agent["main"].__globals__, check_remote=Mock(), confirm=Mock(ret
     agent["main"](["update"])
     assert env["prompt_tape"].call_args.kwargs["scene"] == "update"
     env["git"].assert_called_once_with("pull", "--ff-only", "origin", "main", progress=env["prompt_tape"].return_value)
-    installer.assert_called_once_with([ui["repo"] / "install.sh", "--update"], cwd=ui["repo"], check=True)
+    assert installer.call_count == 2
+    assert installer.call_args_list[0].args[0] == [ui["repo"] / "install.sh", "--update"]
+    assert installer.call_args.args[0][-1] == "apply"
 
 publish = agent["publish"]
 candidate = Path(os.environ["HOME"]) / "example"
@@ -905,12 +982,120 @@ PY
 [[ ! -e $bin/myip && ! -e $bin/tldr ]]
 [[ $(wc -l < "$HOME/.bashrc") == 2 ]]
 export PATH="$bin:$PATH"
+# Exercise the role lifecycle under both isolated homes without running any client.
+(
+    export HOME="$sandbox/profiles" XDG_CONFIG_HOME="$sandbox/profiles/config"
+    export CODEX_HOME="$HOME/codex" CLAUDE_CONFIG_DIR="$HOME/claude"
+    python3 -B - <<'PY'
+from unittest.mock import patch
+from pathlib import Path
+import json
+import setup
+import agent_profiles as profiles
+import agent_prompt
+from terminal_ui import transfer_scene
+
+for scene in ("maple", "crane", "bamboo"):
+    frames = [transfer_scene(scene, t)[1] for t in range(32)]
+    assert frames[0] != frames[4]
+    assert all(len(frame) == 7 and all(len(line) == 34 for line in frame) for frame in frames)
+
+def refused(action):
+    try:
+        action()
+    except (ValueError, SystemExit):
+        return
+    raise AssertionError("Expected this operation to stop")
+
+for bad in ("..", "x/y", "-x", "x.md", "Upper", ""):
+    refused(lambda: profiles.role_file(bad))
+assert profiles.starters <= set(profiles.roles())
+codex, claude = agent_prompt.instruction_files()
+with patch.object(setup, "confirm", return_value=False):
+    setup.profile_action("agents", "apply", "*")
+    assert not profiles.settings.exists()
+with patch.object(setup, "confirm", return_value=True):
+    setup.profile_action("agents", "apply", "*")
+assert "9 enabled" in profiles.status()
+for client in (codex, claude):
+    assert "when i turn something off from chrinux" in client.read_text()
+toml = codex.parent / "agents/verifier.toml"
+markdown = claude.parent / "agents/verifier.md"
+for file in (toml, markdown):
+    assert "when i turn something off from chrinux" not in file.read_text()
+    assert "run the relevant tests" in file.read_text()
+assert json.loads(toml.read_text().split("developer_instructions = ")[1]) == profiles.definition(profiles.role_file("verifier"))
+refused(lambda: agent_prompt.configure(set()))
+setup.profile_action("agents", "toggle", "verifier")
+assert not toml.exists() and not markdown.exists()
+markdown.write_text("personal")
+with patch.object(setup, "confirm", return_value=True):
+    refused(lambda: setup.profile_action("agents", "toggle", "verifier"))
+assert not toml.exists() and markdown.read_text() == "personal"
+markdown.unlink()
+with patch.object(setup, "confirm", return_value=True):
+    setup.profile_action("agents", "toggle", "verifier")
+original = markdown.read_text()
+markdown.write_text(original + "local edit")
+refused(lambda: setup.profile_action("agents", "toggle", "verifier"))
+assert toml.exists() and markdown.read_text().endswith("local edit")
+markdown.write_text(original)
+toml.unlink()
+assert profiles.status() == "Needs refresh"
+profiles.sync()
+assert toml.exists()
+# Both switches must survive a fresh read and a sync, with all roles still usable.
+for name in ("ponytail", "memory"):
+    setup.profile_action("skills", "toggle", name)
+profiles.sync()
+data = profiles.preferences()
+assert data["off"] == ["memory", "ponytail"] and "9 enabled" in profiles.status()
+for client in (codex, claude):
+    assert "Disabled tools and skills: codebase-memory-mcp, ponytail" in client.read_text()
+for name in ("ponytail", "memory"):
+    assert setup.profile_rows(data)[0][name][2] == "(OFF)"
+    with patch.object(setup, "run_selection") as install:
+        setup.profile_action("skills", "install", name)
+        assert install.call_args.args[0] == {name}
+    assert name in profiles.preferences()["off"]
+setup.profile_action("tools", "toggle", "memory")
+assert setup.profile_rows(profiles.preferences())[0]["memory"][2] == "(ON)"
+assert profiles.preferences()["off"] == ["ponytail"]
+setup.profile_action("skills", "toggle", "ponytail")
+assert profiles.preferences()["off"] == []
+with patch("shutil.which", return_value="/example"):
+    setup.profile_action("skills", "toggle", "plannotator-review")
+    for folder in profiles.skill_dirs():
+        assert (folder / "chrinux-review/SKILL.md").is_file()
+    setup.profile_action("tools", "toggle", "plannotator")
+    assert profiles.preferences()["review"] == "off"
+    assert all(not (d / "chrinux-review").exists() for d in profiles.skill_dirs())
+with patch.object(setup, "confirm", return_value=True), patch.object(profiles, "install_powers"):
+    setup.profile_action("skills", "toggle", "superpowers")
+    assert profiles.preferences()["powers"]
+    folder = profiles.power_base / "current/test-driven-development"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("fixture")
+    profiles.sync()
+    for d in profiles.skill_dirs():
+        assert (d / folder.name).is_symlink()
+    setup.profile_action("skills", "toggle", folder.name)
+    profiles.sync()
+    assert all(not (d / folder.name).exists() for d in profiles.skill_dirs())
+    setup.profile_action("skills", "toggle", "superpowers")
+    assert not profiles.preferences()["powers"]
+    assert folder.is_dir()
+profiles.settings.write_text('{"agents":["../bad"]}')
+refused(profiles.preferences)
+assert toml.is_file()
+PY
+)
 # Exercise both public editors with a local bare remote and no real network access.
 (
     export HOME="$sandbox/sync" XDG_CONFIG_HOME="$sandbox/sync/config"
     export CODEX_HOME="$HOME/codex" CLAUDE_CONFIG_DIR="$HOME/claude"
     mkdir -p "$HOME/checkout/commands"
-    cp agent_prompt.py terminal_ui.py dependencies.sh AI_PROMPT.md "$HOME/checkout/"
+    cp agent_prompt.py agent_profiles.py security.py terminal_ui.py dependencies.sh AI_PROMPT.md "$HOME/checkout/"
     cp commands/ai "$HOME/checkout/commands/"
     cd "$HOME/checkout"
     export PATH="$HOME:$PATH" GIT_SSH_COMMAND="$HOME/ssh" GIT_SSH_VARIANT=ssh
@@ -959,6 +1144,53 @@ STUB
     [[ $(git --git-dir="$HOME/remote" log -1 --format=%s) == "docs: Update PROMPT.md" ]]
     EDIT=example python3 -B agent_prompt.py ai
     [[ $(<"$HOME/scanned") == AI_PROMPT.md && $(commands/ai --prompt-status) == "Up to date" ]]
+    mkdir -p "$XDG_CONFIG_HOME/chrinux"
+    # Only the selected nested path may reach the fixture remote.
+    role() {
+        python3 -B -c 'from agent_prompt import edit_role; import sys; edit_role("fixture-role", sys.argv[1])' "$1"
+    }
+    # A starter exists in the checkout before the first public commit.
+    mkdir agents
+    echo "original role" > agents/starter.md
+    before=$(git rev-parse HEAD)
+    python3 -B agent_prompt.py agent starter </dev/null
+    [[ $(git rev-parse HEAD) == "$before" ]]
+    EDIT="first edit" python3 -B agent_prompt.py agent starter <<< n
+    [[ $(tail -1 agents/starter.md) == "first edit" ]]
+    [[ -z $(git --git-dir="$HOME/remote" ls-tree main agents/starter.md) ]]
+    EDIT="share" python3 -B agent_prompt.py agent starter <<< y
+    [[ $(<"$HOME/scanned") == agents/starter.md ]]
+    [[ $(git --git-dir="$HOME/remote" show main:agents/starter.md | tail -1) == share ]]
+    EDIT="tracked edit" python3 -B agent_prompt.py agent starter </dev/null
+    [[ $(git --git-dir="$HOME/remote" show main:agents/starter.md | tail -1) == "tracked edit" ]]
+    echo "pending" >> agents/starter.md
+    if EDIT="unexpected" python3 -B agent_prompt.py agent starter 2>/dev/null; then exit 1; fi
+    [[ $(tail -1 agents/starter.md) == pending ]]
+    [[ $(git diff --cached --name-only) == other ]]
+    EDIT="verify example behavior" role add
+    [[ $(<"$HOME/scanned") == agents/fixture-role.md ]]
+    [[ $(git diff --cached --name-only) == other ]]
+    if EDIT=duplicate role add 2>/dev/null; then exit 1; fi
+    echo mine > "$XDG_CONFIG_HOME/chrinux/enabled-prompts"
+    python3 -B -c 'import agent_profiles as p; p.apply(dict(p.preferences(), agents=["fixture-role"]))'
+    EDIT="check failures" role edit
+    grep -q 'check failures' "$CODEX_HOME/agents/fixture-role.toml"
+    grep -q 'check failures' "$CLAUDE_CONFIG_DIR/agents/fixture-role.md"
+    git -C "$HOME/peer" pull -q --ff-only
+    echo "new expectation" >> "$HOME/peer/agents/fixture-role.md"
+    git -C "$HOME/peer" commit -qam 'Update role'
+    git -C "$HOME/peer" push -q origin main
+    python3 -B agent_prompt.py pull <<< y
+    grep -q 'new expectation' "$CODEX_HOME/agents/fixture-role.toml"
+    role delete <<< n
+    test -f agents/fixture-role.md
+    role delete <<< y
+    [[ ! -e $CODEX_HOME/agents/fixture-role.toml && ! -e $CLAUDE_CONFIG_DIR/agents/fixture-role.md ]]
+    [[ -z $(git --git-dir="$HOME/remote" ls-tree main agents/fixture-role.md) ]]
+    [[ $(git diff --cached --name-only) == other ]]
+    if EDIT="password = example" role add 2>/dev/null; then exit 1; fi
+    [[ -z $(git --git-dir="$HOME/remote" ls-tree main agents/fixture-role.md) ]]
+    rm agents/fixture-role.md
     before=$(git rev-parse HEAD)
     python3 -B agent_prompt.py ai
     touch "$HOME/block"

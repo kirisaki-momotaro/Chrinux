@@ -185,6 +185,11 @@ def learning_status():
         return "Check failed"
 
 
+def install_security_skills():
+    """Install verified skill files without changing either global prompt."""
+    install_skills(base, skills, release_path(), sources)
+
+
 def configure_security(enable):
     """Keep these rules independent of the two general prompt choices."""
     files = instruction_files()
@@ -193,7 +198,7 @@ def configure_security(enable):
         for file in files:
             check_block(file, tag, body)
         if enable:
-            install_skills(base, skills, release_path(), sources)
+            install_security_skills()
         for file in files:
             replace_block(file, tag, body)
     except (SystemExit, UnicodeError) as error:

@@ -18,23 +18,63 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 
 | Home menu | What it does |
 | --- | --- |
-| Install or update tools | Press **U** to review and install missing tools and updates together. For manual selection, use Space to toggle tools and prompts, then Enter to apply. **Commands, fzf, tldr, Nano** and **Chrinux workflow** start checked on new machines. |
-| Prompts (**p**) | Open PROMPT.md or AI_PROMPT.md. Saved edits publish to public GitHub on exit. |
-| Security | Choose OSV-Scanner, Semgrep, Gitleaks, agent security skills and Ponytail. Press **A** to select all five options. |
-| Update Chrinux | The neon 更新 (KOUSHIN) sign runs while Git pulls from main. Chrinux then refreshes managed commands. Reloads the menu automatically and preserves external commands and your overwrite setting. |
-| Installation status (**v**) | Compare installed versions with online releases and check local configuration. |
+| Tools | Scroll through the categories. **Space** queues an installer, **A** selects or clears the current category and **Enter** runs the selection. **T** toggles whether agents may use the highlighted tool. **Esc** clears that queue. |
+| Skills | Space changes local skill use. Enter installs or refreshes the selected bundle. Review the confirmation before installing. |
+| Agents | Space switches a role on or off locally. A adds a shared role, Enter edits, D shows changes and X requests public deletion. |
+| Prompts (**p**) | **Security rules** comes first, then PROMPT.md and AI_PROMPT.md. Changes to the security switch stay local. Saving either file in Nano publishes it publicly. |
+| Update Chrinux + sync | The neon 更新 (KOUSHIN) sign runs while Git pulls from main. Chrinux then refreshes managed commands, enabled prompts, roles and Superpowers. Reloads the menu automatically and preserves external commands and your overwrite setting. |
 | Choose local AI model | List installed Ollama models, open Ollama or download a new model. Save the default for `ai` on this machine. |
 | Modify Chrinux with AI | Open Codex or Claude Code in the Chrinux checkout from any directory. Exit the assistant to return to the home menu. |
-| Choose GitHub SSH key (**s**) | Test an existing identity and save the selection only in this checkout. |
-| Help and documentation (**?**) | Read this guide offline. Scroll with the arrows or Page Up/Down, jump between sections with [ and ], and press Esc to return. |
+| SSH and help | Choose an existing GitHub SSH key for this checkout (**S**) or read the offline guide (**?**). |
 
-If an assistant is missing, choose **Install or update tools** and select **Codex CLI** or **Claude Code**. The assistant uses its usual sign-in and permissions. You can ask it to edit files and run tests. Launching it does not commit or push anything. Restart Chrinux to load menu edits.
+Press **V** in any menu for installation status. **U** on the home screen or in Tools checks available updates.
+
+If an assistant is missing, choose **Tools → AI and review** and select **Codex CLI** or **Claude Code**. The assistant uses its usual sign-in and permissions. You can ask it to edit files and run tests. Launching it does not commit or push anything. Restart Chrinux to load menu edits.
+
+### Set up agents on a new machine
+
+1. Under **Tools → AI and review**, install Codex and Claude Code. Enable **My prompts** in **Tools → Local prompt settings**. Under **Skills → Development**, press **Space** to turn Ponytail or Codebase Memory MCP on or off. Both start on. **Enter** installs or updates the highlighted item. You can use agents with either or both off.
+2. In **Skills → Superpowers**, choose **Superpowers** to install a checksum-verified snapshot of [obra/superpowers](https://github.com/obra/superpowers). Fireflies appear in the bamboo grove during setup. Chrinux installs the standalone skills for both clients without plugin hooks. The list expands for individual switches. Chrinux updates the pin through repository updates. Avoid enabling a second copy through a plugin marketplace.
+3. In **Agents**, press **End** and move up to **Enable all starter roles**, or use Space on individual rows. Each role starts off. Start fresh sessions after applying settings. Turn off managed roles before disabling their shared prompt.
+4. Ask for operator mode. The shared prompt assigns architecture, frontend and backend work, independent test design, test writing, test review, code review, security review and final verification according to the request. The client controls delegation, model availability and permissions.
+
+Tools and Skills each use one scrolling list. Arrow keys skip headings, and Home and End go to the first and last items. Queued tools stay selected across categories until you leave Tools.
+
+The dog's speech bubble explains the highlighted item and what the next key will do. In Tools, read each row from left to right.
+
+- **[x]** means you queued an installer. **Space** adds or removes it. **Enter** runs the queue, or the highlighted installer if the queue is empty.
+- **Setup** shows what Chrinux detected locally. Narrow terminals show this in the bubble. Press **V** for the full report.
+- **For agents** shows whether agents may use the tool. **T** toggles it without changing your queue. For example, **Detected** with a red **(OFF)** means the tool is installed and agents should skip it. Green **(ON)** means agents may use it if available.
+
+In **Skills**, **Agents**, **Local prompt settings** and on **Security rules**, press **Space** to toggle the highlighted setting. Switches stay on this machine. Both Codebase Memory entries share one switch. Ponytail review and audit have separate switches. Turning a tool off tells agents to skip it and excludes it from matching automatic updates. It leaves the software installed. External plugins, hooks and commands can still run independently. Required privacy checks still apply.
+
+Chrinux disconnects its own disabled skill links and keeps downloaded files. Re-enabling a bundled skill restores its links if installed. Security rules still require explicit approval.
+
+Under **Skills → Review → Plannotator review**, press **Space** to change when a browser review opens.
+
+- **On request** waits until you ask the agent to open Plannotator.
+- **Automatic** asks the main agent to open a review after checking a large or risky change while you're present. This needs the CLI and adds [chrinux-review](chrinux-review/SKILL.md) for both clients.
+- **(OFF)** tells agents to skip Plannotator reviews.
+
+Closing a review grants no approval. Chrinux adds no review hooks.
+
+### Share agent definitions and keep machines in sync
+
+[agents/](agents/) holds one Markdown file per role. Its first line describes when to use it. Keep shared rules in PROMPT.md. Use lowercase letters, digits and hyphens for names, starting with a letter. Chrinux generates Codex TOML and Claude Markdown under each client's agents directory. Changes to personal files, name collisions and edits to generated files require local review before replacement.
+
+Open **Agents**, highlight a role and press **Enter**, or run `chrinux prompt agent test-writer` from any directory. The editor pulls GitHub main and checks write access before opening Nano. Exiting without changes publishes nothing. For an existing local Markdown file that Git has never tracked, review its full contents after editing. Declining first publication leaves the edits local.
+
+**Saving a shared agent in Nano publishes it publicly on GitHub main**, like the two shared prompt editors. Enabled roles refresh for both clients. Start fresh sessions to use the changes. A crane flies over Mount Fuji on pull and maple leaves drift across the bridge on push. The editor checks remote access, isolates the selected change and leaves unrelated staged work alone. Deletion requires confirmation and reaches other machines on sync. Use Space to disable on one machine instead. D works offline for tracked changes. Review failed or unpublished edits in Git before retrying.
+
+- **Update Chrinux + sync** pulls main and refreshes commands, enabled instructions and roles. **make sync** or `chrinux prompt pull` pulls and applies the shared settings without reinstalling commands. Neither overwrites private local ai prompts.
+- **make agents** or `chrinux prompt apply` reapplies the current checkout without Git publication. Enabled Superpowers may need a download if the pinned files are missing. **V** checks for drift and **U** offers repairs and package updates.
+- The switches in `~/.config/chrinux/profiles.json` and `enabled-prompts` stay on this machine and respect `XDG_CONFIG_HOME`. Sync keeps disabled roles off. A newly shared role appears for selection without enabling it. Check the selection on each machine.
 
 ### Confirming changes
 
 Dialogs start with **No** selected. Use **Left/Right** or **Tab** to choose, then **Enter** to confirm. **y** accepts immediately. **n** and **Esc** choose No. Scroll long previews with the arrows or Page Up/Down. Prompt editors return directly to Prompts. After other installers, press Enter to return or type q and press Enter to quit.
 
-**Overwrite existing commands?** appears when you run command setup. **No** installs missing commands only. **Yes** refreshes managed commands and tldr, and gives them priority over matching aliases and functions in new shells. To change only prompt settings, leave tools unchecked, highlight either prompt and press Enter.
+**Overwrite existing commands?** appears when you run command setup. **No** installs missing commands only. **Yes** refreshes managed commands and tldr, and gives them priority over matching aliases and functions in new shells. Use Space on a switch under **Tools → Local prompt settings** to change a global prompt setting without installing commands.
 
 For manual prompt publication, review the complete diff in the dialog. Confirming creates a public commit and pushes it to main. Declining leaves the edits local.
 
@@ -48,14 +88,16 @@ This repo is public. Review every diff and your Git author identity before publi
 
 ### Security
 
-Open **Security** on the home menu. Use **Space** for individual choices or **A** to select or clear all. With nothing checked, **Enter** chooses the highlighted row. Confirm each installation separately. **Esc** returns home. This menu never applies pending changes from the tools or prompts menus.
+- **Tools → Security** groups OSV-Scanner, Semgrep and Gitleaks. **A** selects these three scanners only.
+- **Skills → Security** lists the five security skills. Use Space to toggle individual skills or Enter to install the bundle. This leaves the global rules unchanged.
+- **Prompts → Security rules** controls the local instruction block for both clients. **D** previews the rules. Space switches them on or off after confirmation. Enter installs or refreshes the skills and enables the rules after confirmation.
 
 | Choice | What it checks |
 | --- | --- |
 | [OSV-Scanner](https://google.github.io/osv-scanner/) | Compares project dependencies with known vulnerabilities. Setup checks the GitHub release digest before installing the x86-64 or ARM64 Linux binary. |
 | [Semgrep](https://semgrep.dev/products/community-edition/) | Checks code for risky patterns. Setup uses an isolated Python environment or upgrades an existing uv tool installation. The workflow fetches public rules with metrics disabled. |
 | [Gitleaks](https://github.com/gitleaks/gitleaks) | Looks for credentials and tokens in files or staged changes. Uses the same installer as the tools menu. |
-| Agent security skills | Installs four upstream skills and the Chrinux security-checks workflow for Codex and Claude Code. Adds separate global rules for new sessions. |
+| Agent security skills | Installs four upstream skills and the Chrinux security-checks workflow for Codex and Claude Code. The separate switch under Prompts controls the global rules. |
 | Ponytail | Installs or refreshes the coding plugin for available agents. Install at least one agent CLI before choosing this row. |
 
 In your project, start a new Codex or Claude Code session and ask **“Run security checks”**. Narrow the request to a feature or your changes if needed. The agent reviews the scope, runs applicable scanners and reports findings, fixes and coverage gaps in chat. Installation alone starts no scan, Git hook, background service or GitHub integration.
@@ -66,7 +108,7 @@ The rules ask agents to choose skills by task. [Sharp Edges](https://github.com/
 
 Setup verifies pinned GitHub archives, uses the last standalone Insecure Defaults skill and removes tool pre-approvals. It adapts the OpenAI instructions for feature work and chat reports. Chrinux links each agent directly to the verified bundle. **Personal skills** means at least one existing skill takes precedence for that agent. Check it before relying on the bundled workflow. Select **Agent security skills** again to refresh or restore missing managed files.
 
-**D** removes only the Chrinux security rules after confirmation. Skills, personal rules and scanners stay installed. **V** shows scanner versions and the managed rules state. **U** can install or update scanners after review and never enables agent security rules. Update an externally installed OSV-Scanner using its original installer.
+Switching off Security rules removes only the Chrinux security instructions. Skills, personal rules and scanners stay installed. **V** shows scanner versions and the managed rules state. **U** can install or update scanners after review and never enables agent security rules. Update an externally installed OSV-Scanner using its original installer.
 
 ### Optional tools
 
@@ -78,7 +120,7 @@ A waving 招き猫 (lucky cat) appears during the installation status check. A s
 
 ![The lucky cat waves during the V status check, then sushi plates roll by during the U update scan](docs/demos/status-scans.gif)
 
-From the home menu or **Install or update tools**, press **U** to run a fresh check and review one batch. This uses the scan independently of manual checkboxes. Press **Y** to proceed or **Esc** to cancel. It includes missing optional software, available updates, the Zsh toolkit, managed commands and enabled prompt repairs. Shell setup and ai prompt replacement have separate confirmations. A command refresh updates the managed bundle including tldr and preserves external commands. Use **Update Chrinux** separately to pull a new checkout. Unknown releases, service failures, desktop preferences and disabled prompts never trigger new installs on their own.
+From the home menu or **Tools**, press **U** to run a fresh check and review one batch. This uses the scan independently of manual checkboxes. Press **Y** to proceed or **Esc** to cancel. It includes missing optional software, available updates, the Zsh toolkit, managed commands and enabled prompt repairs. Shell setup and ai prompt replacement have separate confirmations. A command refresh updates the managed bundle including tldr and preserves external commands. Use **Update Chrinux + sync** separately to pull a new checkout. Unknown releases, service failures, desktop preferences and disabled prompts never trigger new installs on their own.
 
 The top line counts individual checks, including service and configuration checks. **Green [+]** means OK. **Orange [!]** flags available updates, differences or results that need review. **Red [x]** marks missing tools, failed checks or unreachable services. Missing optional tools only need attention if you want to use them. The symbols also work with `NO_COLOR=1`.
 
@@ -90,7 +132,7 @@ The spaniel stays beside the tool list. After selection, a samurai appears again
 
 ![Neon samurai with a windblown scarf and a glint on the blade](docs/demos/samurai-intro.gif)
 
-Optional tools start unchecked. **Detected** means Chrinux found the tool on this machine. Selecting it runs the latest installer. Tools managed by another package manager may have a separate copy on PATH.
+Optional tools start unchecked. **Detected** means Chrinux found the tool on this machine. Press Enter to run the installer. Tools managed by another package manager may have a separate copy on PATH.
 
 | Optional selection | Setup |
 | --- | --- |
@@ -117,9 +159,9 @@ Open a new terminal. Try `lsfolders ~`, `files .` or `tldr tar`. Run **`chrinux`
 
 ### Terminal search and utilities
 
-Base command setup installs [fzf](https://github.com/junegunn/fzf) and enables the same picker in interactive Bash and Zsh. On an existing machine, select **Update Chrinux** and open a new terminal. Press **Ctrl+R** for command history, **Ctrl+T** to insert a file path or **Alt+C** to change directories. The Zsh toolkit is optional.
+Base command setup installs [fzf](https://github.com/junegunn/fzf) and enables the same picker in interactive Bash and Zsh. On an existing machine, select **Update Chrinux + sync** and open a new terminal. Press **Ctrl+R** for command history, **Ctrl+T** to insert a file path or **Alt+C** to change directories. The Zsh toolkit is optional.
 
-Under **Install or update tools**, select any of the following with Space, then press Enter. Press **V** to check versions or **U** to review missing tools and updates.
+Under **Tools**, select any of the following with Space, then press Enter. Press **V** to check versions or **U** to review missing tools and updates.
 
 | Tool | Try it |
 | --- | --- |
@@ -133,7 +175,7 @@ Chrinux verifies the Linux x86-64 or ARM64 release before installing the executa
 
 ### Zsh + terminal toolkit
 
-In `chrinux`, choose **Install or update tools → Zsh + terminal toolkit**. Press Space, Enter and review the confirmation. Rerun the same option to refresh packages and plugins. Open a new Zsh terminal afterward. If another shell is your login default, Chrinux separately offers to switch it with `chsh`. This defaults to **No**. Log out and back in after a switch. If Zsh is already your login shell, nothing changes there.
+In `chrinux`, choose **Tools → Terminal and desktop → Zsh + terminal toolkit**. Press Space, Enter and review the confirmation. Rerun the same option to refresh packages and plugins. Open a new Zsh terminal afterward. If another shell is your login default, Chrinux separately offers to switch it with `chsh`. This defaults to **No**. Log out and back in after a switch. If Zsh is already your login shell, nothing changes there.
 
 - **Tab** filters completions with [fzf-tab](https://github.com/Aloxaf/fzf-tab). **Ctrl+R** searches history, **Ctrl+T** inserts a file and **Alt+C** jumps to a folder using [fzf](https://github.com/junegunn/fzf).
 - **Right Arrow** accepts a [history suggestion](https://github.com/zsh-users/zsh-autosuggestions). [Syntax highlighting](https://github.com/zsh-users/zsh-syntax-highlighting) colors the command as you type.
@@ -157,7 +199,7 @@ The installer copies executable files from `commands/` into `~/.local/share/linu
 
 ### Optional local tutorial recording
 
-Open `chrinux` → **Install or update tools**. Highlight **Tutorial video tools** and press Enter. Review the download and choose Yes. Select it again to refresh the installation. This option also works without NVIDIA hardware.
+Open `chrinux` → **Tools → Learning and video**. Highlight **Tutorial video tools** and press Enter. Review the download and choose Yes. Select it again to refresh the installation. This option also works without NVIDIA hardware.
 
 - The installer downloads a private Node runtime, Playwright CLI and Chromium, Motion Canvas and esbuild for animated explanations, a Python 3.12 environment, Kokoro for English narration, WhisperX for word timing, OpenCV for zooms and FFmpeg with libass for subtitles. Allow several GB of disk space. Missing system packages may require sudo.
 - On x86-64, setup tries the CUDA 12.8 build when NVIDIA reports a GPU. It tests a computation and falls back to CPU if the test fails. ARM64 uses CPU. No separate CUDA toolkit is required.
@@ -184,7 +226,7 @@ Each numbered WAV has a matching entry in `narration/timings.json`. Word times a
 
 ### Update another machine
 
-Use **Update Chrinux** from the home menu to refresh managed commands.
+Use **Update Chrinux + sync** from the home menu to refresh managed commands.
 
 ![Neon KOUSHIN sign during a simulated Chrinux update](docs/demos/chrinux-update.gif)
 
@@ -200,7 +242,7 @@ This adds new commands. To refresh **all** copies, including tldr, and take prec
 
 ## Global Codex and Claude Code workflow
 
-Open **Install or update tools**. Choose each prompt independently with Space and press Enter. These settings apply to new Codex and Claude Code sessions across projects.
+Open **Tools** and scroll to **Local prompt settings**. Switch each prompt independently with Space. These settings apply to new Codex and Claude Code sessions across projects.
 
 - **Chrinux workflow** starts on. It tells agents where the checkout is, how to test and update the command repository, and when to ask permission and check privacy. It never grants automatic publishing permission.
 - **My prompts** starts off. It adds your coding and communication preferences from PROMPT.md plus machine-only additions. It works independently of the Chrinux workflow.
@@ -215,7 +257,7 @@ Chrinux remembers both settings in `~/.config/chrinux/enabled-prompts` (respects
 
 ### Edit shared prompts
 
-Press **P** and choose a file. **Enter** pulls GitHub main with a fast-forward and checks write access before opening Nano. **D** reviews local changes for the highlighted file, even offline. **Esc** returns home.
+Press **P** and choose PROMPT.md or AI_PROMPT.md below Security rules. **Enter** pulls GitHub main with a fast-forward and checks write access before opening Nano. **D** reviews local changes for the highlighted file, even offline. **Esc** returns home.
 
 | File | Terminal shortcut | Applied when the selected file changes on pull or push |
 | --- | --- | --- |
@@ -238,7 +280,7 @@ Global preferences ask agents to inspect each project's actual layout and test c
 
 The first section of [PROMPT.md](PROMPT.md) gives your learning style priority over general style preferences, skill defaults and tool templates. If a short answer would leave out an essential step, the agent should explain that step.
 
-Enable **My prompts** under **Install or update tools** and start a fresh Codex or Claude Code session. Ask your question normally. The agent starts with a short answer and one consistent example. A standalone `$` still asks for the longer walkthrough. These preferences leave the separate Ollama `ai` modes unchanged.
+Enable **My prompts** under **Tools → Local prompt settings** and start a fresh Codex or Claude Code session. Ask your question normally. The agent starts with a short answer and one consistent example. A standalone `$` still asks for the longer walkthrough. These preferences leave the separate Ollama `ai` modes unchanged.
 
 For example, ask “Why does Chrinux sometimes back up my AI prompt?” The agent can follow one file through the code, draw the decision or run an isolated example. When changing a value helps, it can create an offline interactive page. Practice sessions can use one question at a time. Ordinary questions get a direct answer.
 
@@ -246,7 +288,7 @@ For example, ask “Why does Chrinux sometimes back up my AI prompt?” The agen
 
 ### Review a large change with Plannotator
 
-Select **Install or update tools → Plannotator**. Chrinux checks the CLI download against GitHub’s SHA-256 digest and verifies both files in the [pinned review skill](https://github.com/backnotprop/plannotator/tree/v0.29.51/apps/skills/core/plannotator-review). It leaves external installations alone. **V** checks the CLI version and skill presence. **U** can update a Chrinux-managed CLI once the skill is present. First installation requires a manual selection.
+Select **Tools → AI and review → Plannotator**. Chrinux checks the CLI download against GitHub’s SHA-256 digest and verifies both files in the [pinned review skill](https://github.com/backnotprop/plannotator/tree/v0.29.51/apps/skills/core/plannotator-review). It leaves external installations alone. **V** checks the CLI version and skill presence. **U** can update a Chrinux-managed CLI once the skill is present. First installation requires a manual selection.
 
 Start a fresh Codex session in the project and type `$plannotator-review`. Codex opens the review and waits. Add comments on individual lines, then choose **Send Feedback** once you finish. That ends the review and returns your comments to the waiting session. **Ask AI** opens a separate conversation. Run the skill again for another round.
 

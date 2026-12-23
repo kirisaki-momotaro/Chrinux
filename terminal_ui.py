@@ -10,6 +10,49 @@ import threading
 
 def transfer_scene(scene, tick):
     """Return one pixel scene. Japanese title characters occupy two cells."""
+    if scene in ("crane", "maple", "bamboo"):
+        # Paint each frame on a fixed grid so old leaves and wing tips disappear.
+        rows = [list(" " * 34) for _ in range(7)]
+
+        def ink(y, x, text):
+            for i, char in enumerate(text, x):
+                if 0 <= i < 34 and char != " ":
+                    rows[y][i] = char
+
+        if scene == "crane":
+            title = "飛鶴  /  CRANES AT DAWN"
+            ink(0, 25, "▄██▄")
+            ink(1, 25, "▀██▀")
+            ink(3, 10, "╱╲")
+            ink(4, 8, "╱▀▀▀▀╲")
+            ink(5, 1, "▂▃▅▆▅╱      ╲▅▃▂   ▂▅▇▆▄")
+            for x, y in ((0, 1), (-9, 2), (-16, 0)):
+                wing = ("╲╱", "─╮", "╱╲", "─╮")[(tick // 2 + y) % 4]
+                ink(y, (tick + x) % 44 - 7, "─" + wing + "━╭•")
+            ink(6, -(tick // 2 % 6), "╴ ━╸  " * 7)
+        elif scene == "maple":
+            title = "紅葉  /  MAPLE BRIDGE"
+            ink(0, 0, "╲━━┳━━━━┯━━╮")
+            ink(1, 2, "╲ ╰━━╮ ✦  ✧")
+            ink(2, 6, "╭┬━┳━┳━┳━┳━┳━┳━┬╮")
+            ink(3, 3, "╭┬━┷┷━┻━┻━┻━┻━┻━┻━┷┷━┬╮")
+            ink(4, 0, "━━┷┷━━╯              ╰━━┷┷━━━━━━━")
+            for i in range(6):
+                step = (tick // 2 + 5 * i) % 21
+                ink(step % 6, (5 * i + step + step % 3) % 34, "✦❧✧"[step % 3])
+            ink(6, -(tick % 7), " ─╴ ╶─ " * 6)
+        else:
+            title = "竹林  /  FIREFLIES"
+            for x in (1, 6, 24, 30):
+                for y in range(7):
+                    ink(y, x, "╞╡" if (y + x) % 4 == 0 else "││")
+                ink(x % 5, x - 1, "◢╱  ◥" if (tick // 4 + x) % 2 else "◤  ╲◣")
+            ink(1, 15, "◐")
+            ink(5, 10, "▂▃▄▅▆▅▄▃▂")
+            ink(6, 8, "▅▆▇████████▆▅")
+            for i in range(7):
+                ink((tick // 4 + i * 3) % 6, (tick // 3 + i * 5) % 34, "·✧✦✧"[(tick + i) % 4])
+        return title, ["".join(row) for row in rows]
     if scene == "cat":
         eyes = "─   ─" if tick % 16 in (0, 1) else "●   ●"
         paw, wrist = ("╭─╮", "│╹│") if tick % 8 < 4 else ("   ", "╭─╮")
@@ -120,6 +163,9 @@ def prompt_tape(name, message, *, editing=False, scene="cassette"):
         pink = cyan = violet = white = background = reset = ""
     # Four full-width characters fit each vertical neon sign.
     signs = {
+        "crane": ("千羽飛翔", "朝日富士"),
+        "maple": ("紅葉狩り", "秋の夕暮"),
+        "bamboo": ("竹林小径", "蛍の光芒"),
         "update": (),
         "tea": ("珈琲時間", "深夜営業"),
         "train": ("東京駅前", "深夜営業"),
@@ -135,13 +181,21 @@ def prompt_tape(name, message, *, editing=False, scene="cassette"):
             # A bright scan line travels through the lettering.
             colors = [cyan, violet, violet, pink, pink, cyan, cyan]
             colors[tick % 7] = white
+        if scene in ("crane", "maple", "bamboo"):
+            gold, moss, vermilion = ("33", "32", "31") if not os.getenv("NO_COLOR") else ("", "", "")
+            colors = {"crane": (gold, white, white, violet, white, cyan, cyan),
+                      "maple": (vermilion, gold, pink, vermilion, gold, pink, cyan),
+                      "bamboo": (moss, gold, moss, cyan, gold, moss, cyan)}[scene]
         footer = "Local model service" if scene == "tea" else "GitHub  /  main"
+        if scene == "bamboo":
+            footer = "Chrinux  /  Skills"
         rows = [(pink, title), ("", ""), *zip(colors, art), ("", ""), (white, name), (cyan, message),
                 (pink, "Save + exit publishes publicly on GitHub" if editing else footer)]
         top = (height - len(rows)) // 2
         frame = []
         for i, (color, line) in enumerate(rows):
             # Each title starts with two double-width kanji.
+            line = line[:width - 3]
             cells = len(line) + (2 if i == 0 else 0)
             ink = f"\033[{color}m" if color else ""
             frame.append(f"\033[{top+i+1};{(width-cells)//2+1}H{ink}{line}")

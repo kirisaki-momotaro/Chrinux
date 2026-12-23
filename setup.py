@@ -2,6 +2,7 @@
 """Interactive Linux command and agent setup."""
 import ast
 import curses
+from contextlib import redirect_stdout
 from concurrent.futures import ThreadPoolExecutor, wait
 import os
 import pwd
@@ -12,9 +13,10 @@ import sys
 import textwrap
 from pathlib import Path
 
-from agent_prompt import ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
-from security import configure_security, install_learning, learning_status, security_status
-from terminal_ui import confirm, panel, setup_keyboard, transfer_scene
+import agent_profiles as profiles
+from agent_prompt import configure, edit_role, git, refresh, ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
+from security import configure_security, install_learning, install_security_skills, security_status
+from terminal_ui import prompt_tape, confirm, panel, setup_keyboard, transfer_scene
 from tool_status import mermaid_package, review_skill, status_report, tutorial_installed
 
 repo = Path(__file__).resolve().parent
@@ -25,11 +27,14 @@ codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
 claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
 plugin = "ponytail@ponytail"
 tools = {
-    "commands": ("Commands, fzf, tldr, Nano", "Install commands and Ctrl+R history search for Bash and Zsh."),
+    "commands": ("Chrinux commands", "Set up fzf, tldr, Nano and Ctrl+R history search for Bash and Zsh."),
     "workflow": (prompt_names["workflow"], "Help agents add commands and update the Chrinux repo with your approval."),
     "mine": (prompt_names["mine"], "Use my coding preferences and adapt explanations to each question."),
     "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
     "zsh": ("Zsh + terminal toolkit", "Update Zsh, fuzzy search, suggestions and colors. Keep your theme."),
+    "osv-scanner": ("OSV-Scanner", "Check packages for known vulnerabilities, even offline."),
+    "semgrep": ("Semgrep", "Check source code for insecure patterns. Install in a Python environment."),
+    "security-skills": ("Security skills", "Install security skills for Codex and Claude. Toggle the rules under Prompts."),
     "gitleaks": ("Gitleaks", "Scan staged changes for secrets before committing. No Git hooks are installed."),
     "tutorial": ("Tutorial video tools", "Install Motion Canvas, recording tools and the Codex and Claude video skill."),
     "nvidia": ("NVIDIA drivers", "Install or update Ubuntu's recommended graphics driver for CUDA. Reboot after changes."),
@@ -48,11 +53,12 @@ tools = {
     "learning": ("Learning skills", "Install Playground and Socratic Tutor for Codex and Claude from GitHub."),
     "beautiful-mermaid": ("Beautiful Mermaid", "Install Node.js and npm if needed and a local diagram renderer."),
     "showboat": ("Showboat", "Capture commands and their output in repeatable Markdown examples."),
-    "plannotator": ("Plannotator", "Review Git changes in a browser with the CLI and Codex $plannotator-review skill."),
+    "plannotator": ("Plannotator", "Review Git changes in a browser. Choose when reviews open under Skills."),
     "ast-grep": ("ast-grep", "Install syntax-aware code search in a separate Python environment."),
     "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }
 prompts = {
+    "rules": ("Security rules", "Add or remove security instructions for both Codex and Claude Code."),
     "mine": ("PROMPT.md", "Codex and Claude preferences. Save and exit to publish publicly on GitHub."),
     "ai": ("AI_PROMPT.md", "Local ai modes. Save and exit to publish publicly on GitHub."),
 }
@@ -60,26 +66,59 @@ assistants = {
     "codex": ("Codex", "Open Codex in the Chrinux checkout. Exit Codex to return here."),
     "claude": ("Claude Code", "Open Claude Code in the Chrinux checkout. Exit Claude to return here."),
 }
-security = {
-    "osv-scanner": ("OSV-Scanner", "Find dependencies with known vulnerabilities. Supports offline checks."),
-    "semgrep": ("Semgrep", "Check source code for insecure patterns. Install in a Python environment."),
-    "gitleaks": tools["gitleaks"],
-    "security-skills": ("Agent security skills", "Set up five skills and review rules for Codex and Claude."),
-    "ponytail": tools["ponytail"],
+support = {
+    "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
+    "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
 }
-submenus = {"tools": tools, "prompts": prompts, "assistants": assistants, "security": security}
+
+# Each row belongs to one category. The two clients share the same switches.
+tool_groups = {
+    "Chrinux": ("commands",),
+    "Development": ("vscode", "chrome", "delta", "lazygit", "lazydocker", "ast-grep"),
+    "AI and review": ("codex", "claude", "ollama", "rtk", "memory", "plannotator"),
+    "Security": ("osv-scanner", "semgrep", "gitleaks"),
+    "Terminal and desktop": ("zsh", "yazi", "bandwhich", "screenshot"),
+    "Learning and video": ("beautiful-mermaid", "showboat", "tutorial", "nvidia"),
+    "Local prompt settings": ("workflow", "mine"),
+}
+skill_groups = {
+    "Development": ("ponytail", "memory"),
+    "Review": ("plannotator-review", "ponytail-review", "ponytail-audit"),
+    "Security": profiles.skills,
+    "Learning and video": (*profiles.learning_skills, "record-tutorial"),
+    "Superpowers": ("superpowers", *profiles.powers),
+}
+
+
+next_review = {"manual": "auto", "auto": "off", "off": "manual"}
+
+# Explain what the highlighted skill contributes before offering a switch.
+skill_tips = {
+    "ponytail": "Guides agents to keep code simple. Review and audit have separate switches.",
+    "memory": "Helps agents find code and trace which functions call each other.",
+    "ponytail-review": "Reviews your changes for unnecessary code.",
+    "ponytail-audit": "Looks for unnecessary complexity across the project.",
+    "security-checks": "Runs the security checks you request.",
+    "security-best-practices": "Checks code against security guidance for its language.",
+    "security-threat-model": "Identifies risks before an agent changes how data or access works.",
+    "sharp-edges": "Finds APIs and settings that are easy to misuse.",
+    "insecure-defaults": "Checks what happens when a security setting is missing.",
+    "playground": "Builds interactive examples you can try offline.",
+    "socratic-tutor": "Helps you practise by asking one question at a time.",
+    "record-tutorial": "Records a walkthrough when you ask for a tutorial.",
+    "superpowers": "Manages the whole Superpowers skill set for Codex and Claude.",
+}
 
 
 dashboard = {
-    "tools": ("Install or update tools", "Press U to review missing tools, updates and prompt changes."),
-    "prompts": ("Prompts", "Open the latest prompt from GitHub. Saved edits publish publicly."),
-    "security": ("Security", "Set up dependency, code and secret checks plus security skills for agents."),
-    "update": ("Update Chrinux", "Pull main from GitHub and refresh commands installed by Chrinux."),
-    "status": ("Installation status", "See missing tools, available updates and prompt changes. Read only."),
+    "tools": ("Tools", "Install software and choose which tools your agents can use."),
+    "skills": ("Skills", "Manage skills for Codex and Claude Code."),
+    "agents": ("Agents", "Choose active agents and edit their shared instructions."),
+    "prompts": ("Prompts", "Manage security rules or edit the two shared prompts on GitHub."),
+    "update": ("Update Chrinux + sync", "Pull main, then refresh commands, enabled prompts, skills and agents. Keep local switches."),
     "ai-model": ("Choose local AI model", "See installed Ollama models, download more and set the default for ai."),
     "assistants": ("Modify Chrinux with AI", "Choose Codex or Claude Code to edit Chrinux in this terminal."),
-    "ssh": ("Choose GitHub SSH key", "Test a key with GitHub and save its path only in this checkout."),
-    "docs": ("Help and documentation", "Read installation steps, examples and troubleshooting tips offline."),
+    "support": ("SSH and help", "Choose a GitHub SSH key or read the offline guide."),
 }
 
 
@@ -185,7 +224,14 @@ PALETTE = {
     "wood": (173, 3), "y": (220, 3),
     "m": (205, 5), "p": (51, 6), "v": (63, 4), "f": (198, 5), "u": (141, 5),
     "d": (17, 0), "i": (54, 4), "l": (218, 7), "t": (45, 6),
+    "on": (108, 2), "off": (174, 1), "request": (180, 3),
+    "on-selected": (22, 0), "off-selected": (88, 0), "request-selected": (53, 0),
     "cream": (230, 7), "peach": (216, 3), "ink": (235, 0),
+}
+
+
+LABEL_COLORS = {
+    "(ON)": "on", "Automatic": "on", "(OFF)": "off", "On request": "request",
 }
 
 
@@ -354,18 +400,23 @@ def scan_tools(screen, shortcut, batch, style, color):
     """Keep curses on the main thread while V and U run the same read-only scan."""
     scene = "sushi" if batch else "cat"
     message = "Checking for missing tools and updates..." if batch else "Checking installations and versions..."
+    return progress(screen, style, scene, message, lambda: status_report(shortcut), color)
+
+
+def progress(screen, style, scene, message, task, color=False):
+    """Keep long downloads and checks inside the current terminal screen."""
     colors = ("cream", "cream", "peach", "lilac", "honey", "cream", "mint")
     with ThreadPoolExecutor(max_workers=1) as pool:
-        report = pool.submit(status_report, shortcut)
+        report = pool.submit(task)
         tick = 0
         while True:
             height, width = screen.getmaxyx()
             screen.erase()
             if height >= 12 and width >= 46 and "UTF" in str(screen.encoding).upper():
                 title, art = transfer_scene(scene, tick)
-                portrait = not batch and color and height >= 16
+                portrait = scene == "cat" and color and height >= 16
                 y = height // 2 - (7 if portrait else 5)
-                screen.addstr(y, (width - len(title) - (2 if batch else 3)) // 2, title, style("honey"))
+                screen.addstr(y, (width - len(title) - (3 if scene == "cat" else 2)) // 2, title, style("honey"))
                 if portrait:
                     lucky_cat(screen, y + 2, width // 2 - 11, tick, style)
                 else:
@@ -380,6 +431,129 @@ def scan_tools(screen, shortcut, batch, style, color):
             tick += 1
 
 
+def switch(active):
+    return "(ON)" if active else "(OFF)"
+
+
+def profile_rows(data):
+    ponytail_ready = all((base / "plugins/cache/ponytail/ponytail").is_dir() for base in (codex, claude))
+    roles = {name: (name, "Enter edits this prompt. Saving publishes it publicly on GitHub.",
+                    switch(name in data["agents"])) for name in profiles.roles()}
+    roles["+"] = ("+ Add shared agent", "Enter a unique name then edit in Nano. Saving publishes publicly.")
+    roles["*"] = ("Enable all starter roles", "Enable the nine built-in roles locally in Codex and Claude.")
+    roles["="] = ("Apply local definitions", "Refresh enabled agents and settings from this checkout without publishing.")
+    names = [name for members in skill_groups.values() for name in members
+             if data["powers"] or name not in profiles.powers]
+    rows = {}
+    for name in names:
+        active = name not in data["off"]
+        if name == "superpowers":
+            active = data["powers"]
+        if name == "plannotator-review":
+            mode = data["review"]
+            tip = {
+                "manual": "The agent opens your code changes in a browser only when you ask.",
+                "auto": "After checks, the agent opens large or risky changes in your browser while you're here.",
+                "off": "Agents skip Plannotator reviews, even if you ask.",
+            }[mode]
+            rows[name] = ("Plannotator review", tip, switch(False) if mode == "off" else profiles.review_labels[mode])
+        else:
+            if name == "superpowers":
+                missing_skill = not (profiles.power_base / "current").is_dir()
+            elif name == "memory":
+                missing_skill = not shutil.which("codebase-memory-mcp")
+            elif name == "ponytail" or name.startswith("ponytail-"):
+                missing_skill = not ponytail_ready
+            else:
+                missing_skill = not all((folder / name / "SKILL.md").is_file() for folder in profiles.skill_dirs())
+            label = tools[name][0] if name in tools else name.replace("-", " ").capitalize()
+            if name in profiles.powers:
+                label = label.replace("superpowers", "Superpowers")
+            state = switch(active)
+            tip = skill_tips.get(name, "This switch affects only this Superpowers skill.")
+            if active and missing_skill:
+                tip = "Setup incomplete. " + tip
+            rows[name] = (label, tip, state)
+    return rows, roles
+
+
+def profile_action(section, action, name, *, ask=None, download=None):
+    """Apply local switches separately from shared edits and package installs."""
+    ask = ask or confirm
+    data = profiles.preferences()
+    off = set(data["off"])
+    if section == "agents":
+        if action in ("edit", "delete"):
+            if name == "+":
+                name = input("New agent name (blank cancels): ").strip()
+                if not name:
+                    return
+                action = "add"
+            edit_role(name, action)
+            return
+        enabled = set(data["agents"])
+        if name == "*":
+            enabled.update(profiles.starters & set(profiles.roles()))
+        elif name != "=":
+            enabled.symmetric_difference_update({name})
+        data["agents"] = sorted(enabled)
+    elif name == "superpowers" or (name in profiles.powers and action == "install"):
+        if action == "install" or not data["powers"]:
+            if not ask("Enable Superpowers?", "Install verified skills for both clients. Keep existing personal skills. No hooks or branch changes."):
+                return
+            if download:
+                download(profiles.install_powers)
+            else:
+                with prompt_tape("Superpowers", "Checking the pinned release...", scene="bamboo"):
+                    profiles.install_powers()
+            data["powers"] = True
+        else:
+            data["powers"] = False
+    elif action == "install":
+        bundle = ("learning" if name in profiles.learning_skills else "security-skills" if name in profiles.skills
+                  else "tutorial" if name == "record-tutorial" else "plannotator" if name == "plannotator-review"
+                  else "memory" if name == "memory" else "ponytail")
+        run_selection({bundle}, str(prefix / "bin"), os.environ["PATH"])
+        return
+    elif name == "plannotator-review":
+        mode = next_review[data["review"]]
+        if mode == "manual":
+            off.discard("plannotator")
+        if mode == "auto" and ("plannotator" in off or not shutil.which("plannotator")):
+            if not shutil.which("plannotator"):
+                if not ask("Plannotator is missing", "Use Enter to install the CLI first. Switch review off instead?"):
+                    return
+                mode = "off"
+            elif ask("Enable Plannotator too?", "Automatic review needs the CLI. Enable agent use on this machine?"):
+                off.discard("plannotator")
+            else:
+                return
+        data["review"] = mode
+    else:
+        off.symmetric_difference_update({name})
+        if name in ("learning", "tutorial"):
+            group = profiles.learning_skills if name == "learning" else ["record-tutorial"]
+            if name in off:
+                off.update(group)
+            else:
+                off.difference_update(group)
+        elif name in profiles.learning_skills and name not in off:
+            off.discard("learning")
+        elif name == "record-tutorial" and name not in off:
+            off.discard("tutorial")
+        if "plannotator" in off:
+            data["review"] = "off"
+    data["off"] = sorted(off)
+    if section == "agents" and (data["agents"] or (name == "=" and "mine" in prompt_choices())):
+        enabled = prompt_choices()
+        if "mine" not in enabled:
+            if not ask("Enable My prompts?", "Roles need the shared instructions from PROMPT.md in Codex and Claude. No keeps your current settings."):
+                return
+            enabled.add("mine")
+        refresh(enabled)
+    profiles.apply(data)
+
+
 def menu(screen, resume=None, notice=""):
     setup_keyboard()
     color = curses.has_colors() and not os.getenv("NO_COLOR")
@@ -391,8 +565,28 @@ def menu(screen, resume=None, notice=""):
     accent = style("mint") | curses.A_BOLD
     lilac = style("lilac") | curses.A_BOLD
 
+    try:
+        data = profiles.preferences()
+        skill_rows, role_rows = profile_rows(data)
+    except (ValueError, OSError) as error:
+        panel(screen, "Check local settings", str(error))
+        return set()
+    groups = {"tools": tool_groups, "skills": skill_groups}
+    menus = {"home": dashboard, "prompts": prompts, "assistants": assistants, "support": support}
+    page, cursor, first = "home", 0, 0
+    if isinstance(resume, tuple):
+        page, item = resume
+        members = [k for names in groups[page].values() for k in names] if page in groups else list(role_rows)
+        cursor = members.index(item) if item in members else 0
+    elif resume:
+        page, cursor = "prompts", list(prompts).index(resume)
 
-    options = prompts if resume else dashboard
+    def ask(title, details):
+        return panel(screen, title, details, confirm=True)
+
+    def download(task):
+        return progress(screen, style, "bamboo", "Checking the pinned skills...", task)
+
     bindings = screenshot_bindings()
     screenshot_status = "GNOME only"
     if bindings is not None:
@@ -405,30 +599,48 @@ def menu(screen, resume=None, notice=""):
         "tutorial": tutorial_installed(),
         "nvidia": shutil.which("nvidia-smi"),
         "memory": shutil.which("codebase-memory-mcp"),
-        "learning": learning_status() in ("Enabled", "Personal skills"),
         "beautiful-mermaid": mermaid_package.is_file(),
         "plannotator": shutil.which("plannotator") and review_skill.is_file(),
     }
     installed["zsh"] = (root / "zsh/current/terminal.zsh").is_file()
+    for tool in tools:
+        if tool not in installed and tool not in prompt_names and tool != "screenshot":
+            installed[tool] = shutil.which(tool)
+    detection = {tool: "Detected" if found else "Not found" for tool, found in installed.items()}
+    detection["screenshot"] = screenshot_status
     rules_state = security_status()
-    security_selection = set()
-    selected = set() if installed["commands"] else {"commands"}
+    selected = set()
     initial_prompts = prompt_choices()
-    enabled = initial_prompts.copy()
-    cursor = list(prompts).index(resume) if resume else 0
     previous_tip = None
     while True:
-        checklist = options is tools or options is security
-        keys = list(options)
+        checklist = page == "tools"
+        skill_list = page == "skills"
+        # Headings take up screen space, but arrow keys move only between items.
+        categories = groups.get(page, {})
+        menus.update(tools=tools, skills=skill_rows, agents=role_rows)
+        options = menus[page]
+        rows = []
+        category = {}
+        for heading, members in categories.items():
+            rows.append(heading)
+            for name in members:
+                if name in options:
+                    rows.append(name)
+                    category[name] = heading
+        keys = list(category or options)
+        if not categories:
+            rows = keys
+        cursor = min(cursor, len(keys) - 1)
+        focus = rows.index(keys[cursor])
         screen.erase()
         height, width = screen.getmaxyx()
         content_width = min(74, max(50, width - 6))
         left = max(0, (width - content_width) // 2)
         # Keep the header and keyboard hints visible while long menus scroll.
-        available = height - min(len(keys), 12) - 2
-        sprite = SPANIEL if height > 21 and available >= len(SPANIEL) // 2 else SPANIEL_FACE
+        available = height - min(len(rows), 12) - 2
+        sprite = SPANIEL if content_width >= 56 and height > 21 and available >= len(SPANIEL) // 2 else SPANIEL_FACE
         first_row = max(9, len(sprite) // 2 + 1)
-        visible = min(len(keys), 12, height - first_row - 3)
+        visible = min(len(rows), 12, height - first_row - 3)
         footer = first_row + visible + 1
         top = max(0, (height - footer - 2) // 2)
 
@@ -443,47 +655,56 @@ def menu(screen, resume=None, notice=""):
             continue
         sprite_left = content_width - max(map(len, sprite))
         mascot(screen, top, left + sprite_left, sprite, style, color)
-        title = "Chris + Linux"
-        if options is security:
-            title = "Security"
-        elif checklist:
-            title = "Setup tools"
-        elif options is prompts:
-            title = "Prompts"
-        elif options is assistants:
-            title = dashboard["assistants"][0]
-        elif options is not dashboard:
-            title = "GitHub SSH key"
-        description = options[keys[cursor]][1]
-        if keys[cursor] == "screenshot" and screenshot_status == "Enabled":
-            description = "Shift+Win+S already opens the GNOME screenshot picker on this machine."
-        if keys[cursor] == "screenshot" and bindings is None:
-            description = "This shortcut needs a GNOME desktop session with the screenshot picker."
+        title = "Chris + Linux" if page == "home" else "GitHub SSH key" if page == "ssh" else dashboard[page][0]
+        item = keys[cursor]
+        description = options[item][1]
+        # Keep the action on its own line so wrapping never hides the next key.
+        hint = ""
+        show_setup = checklist and content_width >= 60
+        if checklist and item not in prompt_names:
+            if item == "commands" and installed[item]:
+                description = "Add missing commands or refresh existing copies, including fzf, tldr and Nano."
+            if item == "screenshot" and bindings is None:
+                description = "This shortcut needs a GNOME desktop session with the screenshot picker."
+            if not show_setup:
+                description = detection[item] + ". " + description
+            if item in data["off"]:
+                hint = "T lets agents use it"
+            else:
+                hint = "T disables for agents"
+        elif skill_list and item == "plannotator-review":
+            hint = "Space for " + profiles.review_labels[next_review[data["review"]]]
+        elif skill_list or (page == "agents" and item not in ("+", "*", "=")):
+            hint = "Space turns it off" if options[item][2] == "(ON)" else "Space turns it on"
+        elif checklist or (page == "prompts" and item == "rules"):
+            active = item in initial_prompts if checklist else rules_state != "Off"
+            hint = "Space turns it off" if active else "Space turns it on"
+        if page == "prompts" and item == "rules" and rules_state not in ("Enabled", "Off"):
+            description = rules_state + ". " + description
         utf = "UTF" in str(screen.encoding).upper()
         # Keep a gap beside the full portrait when there is room.
         tip_x = sprite_left - int(sprite_left >= 41)
         padding = 3 if tip_x >= 38 else 1
         tail = 3 if padding == 3 else 2
-        details = textwrap.wrap(description, tip_x - tail - 2 * padding)
+        text_width = tip_x - tail - 2 * padding
+        hints = textwrap.wrap(hint, text_width)
+        details = textwrap.wrap(description, text_width, max_lines=first_row - 3 - len(hints))
+        details.extend(hints)
         # Larger portraits leave room for an extra curve above and below the text.
         depth = 2 if utf and first_row >= 13 and len(details) <= 3 else 1
         room = first_row - len(details) - 2 * depth - 1
         if sprite_left >= len(WORDMARK[0]) + 2 and room >= 5 and utf:
             for row, pixels in enumerate(WORDMARK):
                 line(row, " " + pixels, style("honey" if row < 2 else "peach") | curses.A_BOLD)
-            line(4, " " + title, lilac)
             start = min(6, room)
         else:
             line(0, " CHRINUX SETUP", style("honey") | curses.A_BOLD)
-            line(1, " " + title, lilac)
             start = min(3, room)
-        status = f"{cursor + 1} of {len(keys)}"
-        if options is tools:
-            status = f"Tools {len(selected)}  Prompts {len(enabled)}"
-        elif options is security:
-            status = f"Selected {len(security_selection)}   Agent rules: {rules_state}"
-        elif options is prompts:
-            status = notice or "Enter sync + edit   D view diff"
+        status = f"{title}   {cursor + 1}/{len(keys)}"
+        if checklist and selected:
+            status += f"   {len(selected)} queued"
+        if page == "prompts" and notice:
+            status = "Prompts   In sync"
         # Inset the selection so the rails stay separate from the highlight.
         span = content_width - 4
         wood = style("wood")
@@ -493,41 +714,89 @@ def menu(screen, resume=None, notice=""):
             screen.addstr(top + row, left, start_cap + rail + end_cap, wood)
         screen.addstr(top + first_row - 1, left + 3, f" {status} ", style("honey"))
 
-        first = max(0, cursor - visible + 1)
-        for index, tool in enumerate(keys[first:first + visible], first):
-            name = options[tool][0]
-            y = top + index - first + first_row
+        # Anchor the columns by their left edges, even when ON changes to OFF.
+        state_col = span - 11
+        if checklist or skill_list or page in ("agents", "prompts"):
+            column = " For agents " if checklist else " State "
+            screen.addstr(top + first_row - 1, left + 1 + state_col, column, style("honey"))
+        if show_setup:
+            screen.addstr(top + first_row - 1, left + 1 + state_col - 11, " Setup ", style("honey"))
+
+        # Leave room for the category name above the first visible item.
+        first = max(0, min(first, len(rows) - visible, focus - int(bool(categories))), focus - visible + 1)
+        shown = rows[first:first + visible]
+        if categories and shown[0] in category:
+            if shown[1] in category:
+                shown[0] = category[shown[1]]
+            else:
+                shown = rows[first + 1:first + visible + 1]
+        # Do not orphan a heading at the bottom of the window.
+        if shown[-1] in categories:
+            shown.pop()
+        # A skipped heading can leave a blank row at either end of the list.
+        for y in range(top + first_row, top + footer - 1):
             for x in (left, left + content_width - 1):
                 screen.addstr(y, x, "║" if utf else "|", wood)
-            paint = highlight if cursor == index else style("cream")
-            pointer = ">" if cursor == index else " "
-            if not checklist:
-                screen.addnstr(y, left + 2, f" {pointer} {name:<{span - 3}}", span, paint)
+        for offset, tool in enumerate(shown):
+            y = top + offset + first_row
+            if tool in categories:
+                rule = "─" if utf else "-"
+                screen.addstr(y, left + 2, f" {tool}  ".ljust(span, rule), lilac)
                 continue
-            action = "Detected" if installed.get(tool, shutil.which(tool)) else "Install"
-            if tool in ("zsh", "tutorial", "nvidia") and installed[tool]:
-                action = "Refresh"
-            if tool == "commands" and installed[tool]:
-                action = "Add missing"
-            checked = tool in (security_selection if options is security else selected)
-            if tool == "security-skills":
-                action = "Refresh" if rules_state != "Off" else "Set up"
-            if tool in prompt_names:
-                checked = tool in enabled
-                action = "On" if checked else "Off"
-            mark = "x" if checked else " "
-            if tool == "screenshot":
-                action = screenshot_status
-            screen.addnstr(y, left + 2, f"{pointer} [{mark}] {name:<{span - 19}} {action:12}", span, paint)
-            if cursor != index:
-                screen.addstr(y, left + span - 10, action, style("mint" if checked else "peach"))
-        line(footer, " p Prompts   s SSH key   v Status   ? Help" if options is dashboard else
-             " a All   d Disable rules   v Status   Esc Back" if options is security else
-             " u Install missing + updates  v Status  Esc Back" if checklist else " Esc Back to home   v Status   ? Help", accent)
-        line(footer + 1, " Up/Down move   Enter choose   q quit" if not checklist else
-             " Up/Down move   Space toggle   Enter run   q quit", lilac)
+            name = options[tool][0]
+            current = tool == keys[cursor]
+            paint = highlight if current else style("cream")
+            pointer = ">" if current else " "
+            state = options[tool][2] if len(options[tool]) == 3 else ""
+            if options is prompts and tool == "rules":
+                state = switch(rules_state != "Off")
+            if checklist and tool in prompt_names:
+                state = switch(tool in initial_prompts)
+            prefix = f"{pointer}  "
+            if checklist:
+                if tool in prompt_names:
+                    prefix = f"{pointer}     "
+                else:
+                    prefix = f"{pointer} [{'x' if tool in selected else ' '}] "
+                    state = switch(tool not in data["off"])
+            end = state_col if state else span
+            if show_setup:
+                end -= 11
+            room = end - len(prefix) - 1
+            if len(name) > room:
+                name = name[:room - 1] + ("…" if utf else ".")
+            row = (prefix + name).ljust(end)
+            if show_setup:
+                row += detection.get(tool, "").ljust(11)
+            screen.addnstr(y, left + 2, (row + state).ljust(span), span, paint)
+            if color and state:
+                hue = LABEL_COLORS[state]
+                shade = style(hue + "-selected", "honey") if current else style(hue)
+                screen.addstr(y, left + 2 + state_col, state, shade)
+        actions = "Enter open"
+        navigation = "Esc back    V status    ? help"
+        if page == "home":
+            actions = "Enter open    U updates    V status"
+            navigation = "P prompts    S SSH    ? help    Q quit"
+        elif checklist and item not in prompt_names:
+            action = f"install {len(selected)} queued" if selected else "install/update"
+            queue = "unqueue" if item in selected else "queue"
+            actions = f"Space {queue}    Enter {action}"
+            navigation = "T toggle on/off    Esc back    ? help"
+        elif skill_list:
+            toggle = "change mode" if item == "plannotator-review" else "toggle on/off"
+            actions = f"Space {toggle}    Enter install/update"
+        elif checklist or (page == "prompts" and item == "rules"):
+            actions = "Space toggle on/off" + ("    D read rules" if page == "prompts" else "")
+        elif page == "prompts":
+            actions = "Enter sync + edit    D diff"
+        elif page == "agents":
+            actions = "Enter apply" if item in ("*", "=") else "Enter add" if item == "+" else "Space toggle on/off    Enter edit    D diff"
+            navigation = "A add    X delete    Esc back    ? help" if item not in ("+", "*", "=") else navigation
+        line(footer, " " + actions, accent)
+        line(footer + 1, " " + navigation, lilac)
         # Let the bubble spring away from the muzzle. A key interrupts any frame.
-        tip = keys[cursor], description
+        tip = page, item, description
         margin = tip_x - max(map(len, details)) - 2 - tail
         offsets = (3, 0, 1, 0) if tip != previous_tip else (0,)
         previous_tip = tip
@@ -547,7 +816,7 @@ def menu(screen, resume=None, notice=""):
             for i, detail in enumerate(details):
                 line(body + i, " " * inset)
                 screen.addstr(top + body + i, left + inset,
-                              detail.center(bubble_width), style("ink", "cream"))
+                              detail.center(bubble_width), style("ink", "cream") | (curses.A_BOLD if i >= len(details) - len(hints) else 0))
             point = top + body + len(details) // 2
             if utf:
                 screen.addstr(point - 1, left + tip_x - tail, "▄", style("cream"))
@@ -560,10 +829,8 @@ def menu(screen, resume=None, notice=""):
         screen.timeout(-1)
         if key == ord("q") or (key == 27 and options is dashboard):
             return set()
-        batch = (options is tools or options is dashboard) and key in (ord("u"), ord("U"))
-        if batch or key in (ord("v"), ord("V")) or (
-            key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "status"
-        ):
+        batch = page in ("home", "tools") and key in (ord("u"), ord("U"))
+        if batch or key in (ord("v"), ord("V")):
             report, plan = scan_tools(screen, screenshot_status, batch, style, color)
             screen.erase()
             screen.refresh()
@@ -582,73 +849,116 @@ def menu(screen, resume=None, notice=""):
                     details.extend("- " + reason for reason in reasons)
                 if panel(screen, "Install and update", "\n".join(details), confirm=True):
                     return set(plan) | {"batch"} | (initial_prompts if "configure" in plan else set())
-            screen.clear()
+            screen.touchwin()
             continue
         if key in (ord("?"), ord("h")) or (
-            key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "docs"
+            options is support and key in (10, 13, curses.KEY_ENTER) and keys[cursor] == "docs"
         ):
             guide = (repo / "README.md").read_text()
             guide = re.sub(r"(?m)^(?:~~~.*|!\[.*\]\(.*\)|\|[ |:-]+\|)$", "", guide)
             guide = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", guide)
             panel(screen, "Chrinux guide", guide.replace("**", "").replace("`", ""))
-            screen.clear()
+            screen.touchwin()
             continue
-        if options is security and key in (ord("d"), ord("D")):
-            if rules_state == "Off":
-                panel(screen, "Security", "Chrinux security rules are already off.")
-            elif panel(screen, "Disable security rules?", "Remove only Chrinux's security instructions from Codex and Claude. Installed skills and scanners remain available.", confirm=True):
-                return {"disable-security"}
-            screen.clear()
+        item = keys[cursor]
+        enter = key in (10, 13, curses.KEY_ENTER)
+        tool_toggle = checklist and key in (ord("t"), ord("T"))
+        rules = page == "prompts" and item == "rules"
+        prompt = checklist and item in prompt_names
+        role = page == "agents" and item not in ("+", "*", "=")
+        if rules and key in (ord("d"), ord("D")):
+            from security import rules as security_text
+            panel(screen, "Security rules", security_text)
             continue
-        if options is prompts and key in (ord("d"), ord("D")):
-            name = prompts[keys[cursor]][0]
+        toggle = key == 32 and (skill_list or role or prompt or rules)
+        apply_row = enter and (rules or prompt or (page == "agents" and item in ("*", "=")))
+        if tool_toggle or toggle or apply_row:
+            # Keep curses active. CLI helpers normally print paths and open their own dialogs.
             try:
-                changes = file_diff(name) or f"No changes to {name}."
-            except (OSError, UnicodeError, subprocess.CalledProcessError):
+                with redirect_stdout(None):
+                    if rules:
+                        enable = enter or rules_state == "Off"
+                        details = ("Install the security skills and enable global rules for both clients?"
+                                   if enable else "Remove Chrinux security rules only? Keep installed skills and scanners.")
+                        if ask("Security rules", details):
+                            if enable:
+                                download(lambda: configure_security(True))
+                            else:
+                                configure_security(False)
+                            profiles.apply(data)
+                            rules_state = security_status()
+                    elif prompt:
+                        configure(initial_prompts ^ {item}, ask=ask)
+                    else:
+                        profile_action(page, "toggle", item, ask=ask, download=download)
+                data = profiles.preferences()
+                skill_rows, role_rows = profile_rows(data)
+                initial_prompts = prompt_choices()
+                notice = ""
+            except (OSError, RuntimeError, ValueError, SystemExit, subprocess.SubprocessError) as error:
+                panel(screen, "Settings stopped", str(error))
+            continue
+        if skill_list and enter:
+            return ("skills", "install", item)
+        if page == "agents":
+            if key in (ord("a"), ord("A")):
+                return ("agents", "edit", "+")
+            if role and key in (ord("x"), ord("X")):
+                return ("agents", "delete", item)
+            if enter:
+                return ("agents", "edit", item)
+        if (page == "prompts" or role) and key in (ord("d"), ord("D")):
+            name = prompts[item][0] if options is prompts else f"agents/{item}.md"
+            try:
+                changes = file_diff(name)
+                if options is role_rows and not changes and not git("ls-files", "--", name):
+                    changes = "\n".join("+" + line for line in profiles.definition(profiles.role_file(item)).splitlines())
+                changes = changes or f"No changes to {name}."
+            except (OSError, ValueError, subprocess.CalledProcessError):
                 changes = "Could not read the diff. Check your local Git checkout."
             if any(ord(char) < 32 and char not in "\n\t" for char in changes):
                 changes = "Control characters in diff. Review the file locally."
             panel(screen, name + " diff", changes, diff=True)
-            screen.clear()
+            screen.touchwin()
             continue
         if key == 27:
-            options, cursor = dashboard, 0
-        elif key in (ord("s"), ord("S")):
-            options, cursor = ssh_choices(), 0
+            selected.clear()
+            first = 0
+            if page == "ssh":
+                page, cursor = "support", 0
+            else:
+                page, cursor = "home", list(dashboard).index(page)
+        elif key in (ord("s"), ord("S")) or (page == "support" and enter and item == "ssh"):
+            menus["ssh"] = ssh_choices()
+            page, first, cursor = "ssh", 0, 0
+            selected.clear()
         elif key in (ord("p"), ord("P")):
-            options, cursor = (dashboard if options is prompts else prompts), 0
+            page, first, cursor = ("home" if page == "prompts" else "prompts"), 0, 0
+            selected.clear()
         elif key in (curses.KEY_HOME, curses.KEY_END):
             cursor = 0 if key == curses.KEY_HOME else len(keys) - 1
         elif key in (curses.KEY_UP, ord("k"), curses.KEY_DOWN, ord("j")):
             cursor = (cursor + (-1 if key in (curses.KEY_UP, ord("k")) else 1)) % len(keys)
-        elif options is security and key in (ord("a"), ord("A")):
-            security_selection = set() if len(security_selection) == len(security) else set(security)
-        elif key == ord(" ") and checklist:
-            tool = keys[cursor]
-            target = security_selection if options is security else selected
-            if tool in prompt_names:
-                target = enabled
-            target.symmetric_difference_update({tool})
-        elif key in (10, 13, curses.KEY_ENTER):
-            if options is security:
-                # Never carry command defaults or pending prompt changes into Security.
-                return security_selection or {keys[cursor]}
-            if checklist:
-                # Turning off the last prompt must never run the highlighted installer.
-                if not selected and enabled == initial_prompts and keys[cursor] not in prompt_names:
-                    selected.add(keys[cursor])
-                if selected <= {"plannotator", "tutorial", "nvidia", "yazi", "delta", "lazygit", "lazydocker", "bandwhich"} and enabled == initial_prompts:
-                    return selected
-                return selected | enabled | {"configure"}
-            choice = keys[cursor]
-            if choice == "ssh":
-                options, cursor = ssh_choices(), 0
-            elif choice == "keep":
-                options, cursor = dashboard, 0
-            elif choice in submenus:
-                options, cursor = submenus[choice], 0
+        elif checklist and key in (ord("a"), ord("A")):
+            installs = set(categories[category[item]]) - prompt_names.keys()
+            if installs <= selected:
+                selected.difference_update(installs)
             else:
-                return choice
+                selected.update(installs)
+        elif checklist and key == 32:
+            selected.symmetric_difference_update({item})
+        elif enter:
+            if checklist:
+                queued = selected or {item}
+                if "commands" in queued:
+                    return queued | initial_prompts | {"configure"}
+                return queued
+            if page == "home" and item in menus:
+                page, cursor, first = item, 0, 0
+            elif page == "ssh" and item == "keep":
+                page, cursor = "support", 0
+            else:
+                return item
 
 
 def run(*args):
@@ -714,8 +1024,8 @@ def install(tool):
         install_learning()
     elif tool in ("ast-grep", "semgrep", "showboat"):
         run("bash", "install-python-tool.sh", tool)
-    elif tool in ("security-skills", "disable-security"):
-        configure_security(tool == "security-skills")
+    elif tool == "security-skills":
+        install_security_skills()
     elif tool == "screenshot":
         enable_screenshot()
     else:
@@ -724,7 +1034,7 @@ def install(tool):
 
 def main():
     if len(sys.argv) > 1 or not sys.stdin.isatty() or not sys.stdout.isatty():
-        print("Usage: chrinux | chrinux prompt [workflow|mine|ai|apply|apply-ai|pull|push|push-workflow|push-ai] | chrinux project")
+        print("Usage: chrinux | chrinux prompt [workflow|mine|ai|agent NAME|apply|apply-ai|pull|push|push-workflow|push-ai] | chrinux project")
         return 0 if sys.argv[1:] == ["--help"] else 2
     local_bin = str(prefix / "bin")
     original_path = os.environ["PATH"]
@@ -735,13 +1045,23 @@ def main():
         resume, notice = None, ""
         if not selected:
             return 0
+        if isinstance(selected, tuple):
+            section, action, name = selected
+            resume = (section, name)
+            try:
+                profile_action(section, action, name)
+            except (OSError, RuntimeError, ValueError, SystemExit, subprocess.SubprocessError) as error:
+                curses.wrapper(panel, "Settings stopped", str(error))
+            except KeyboardInterrupt:
+                pass
+            continue
         if isinstance(selected, str) and selected in assistants:
             # Curses has released the terminal. Give the CLI the checkout and its normal permissions.
             name = assistants[selected][0]
             try:
                 run(selected)
             except FileNotFoundError:
-                curses.wrapper(panel, f"{name} unavailable", f"Select {tools[selected][0]} under Install or update tools, then try again.")
+                curses.wrapper(panel, f"{name} unavailable", f"Select {tools[selected][0]} under Tools → AI and review, then try again.")
             except (OSError, subprocess.CalledProcessError) as error:
                 curses.wrapper(panel, f"{name} stopped", str(error))
             except KeyboardInterrupt:
@@ -754,7 +1074,7 @@ def main():
                 notice = "In sync with GitHub   D view diff"
             except SystemExit as error:
                 curses.wrapper(panel, "Prompt sync stopped", str(error))
-            except (OSError, subprocess.SubprocessError, UnicodeError):
+            except (OSError, subprocess.SubprocessError, ValueError, RuntimeError):
                 curses.wrapper(panel, "Prompt sync stopped", "Check GitHub access, Git status and local files. Saved edits stay local if the push failed.")
             continue
         if isinstance(selected, set) and not curses.wrapper(setup_intro):
@@ -783,10 +1103,7 @@ def run_selection(selected, local_bin, original_path):
             run("bash", "dependencies.sh", package)
         except (OSError, subprocess.CalledProcessError):
             failures.append(package)
-    choices = tools | security
-    if "disable-security" in selected:
-        choices["disable-security"] = ("Disable security rules", "")
-    for tool, (name, description) in choices.items():
+    for tool, (name, description) in tools.items():
         if tool in prompt_names or tool not in selected:
             continue
         if tool == "nvidia":
@@ -803,9 +1120,9 @@ def run_selection(selected, local_bin, original_path):
             )):
                 continue
         elif tool == "security-skills":
-            if not confirm("Enable security reviews?", (
+            if not confirm("Install security skills?", (
                 "Install Sharp Edges, Insecure Defaults, OpenAI Security Best Practices and Threat Model from GitHub. "
-                "Add security-checks and global Codex and Claude rules for all projects. "
+                "Add security-checks for both clients. Global rules stay unchanged. "
                 "Keep existing skills and permissions. No scans run during installation."
             )):
                 continue
@@ -814,7 +1131,7 @@ def run_selection(selected, local_bin, original_path):
                 " Download about 105 MB for a new CLI. Keep external installs, existing skills, hooks and settings."
             )):
                 continue
-        elif "batch" not in selected and tool not in {"commands", "screenshot", "zsh", "disable-security"}:
+        elif "batch" not in selected and tool not in {"commands", "screenshot", "zsh"}:
             if not confirm(f"Install or update {name}?", description + " This can replace the installed version and change local configuration."):
                 continue
         print(f"\n> {name}", flush=True)
@@ -826,6 +1143,12 @@ def run_selection(selected, local_bin, original_path):
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             failures.append(name)
             print(f"Failed to set up {name} — {error}", file=sys.stderr)
+    if profiles.settings.exists() and selected & {"tutorial", "learning", "security-skills", "ponytail", "plannotator", "profiles"}:
+        try:
+            profiles.sync()
+        except (OSError, RuntimeError, ValueError, SystemExit) as error:
+            print(error, file=sys.stderr)
+            failures.append("Agent settings")
     if "apply-ai" in selected and subprocess.call([repo / "setup-agents.sh", "apply-ai"]):
         failures.append("ai prompt")
     if "batch" not in selected and "commands" in selected and tools["commands"][0] not in failures and (root / "bin/ai").is_file():

@@ -1,6 +1,7 @@
 """Read-only checks for the Chrinux status panel."""
 from concurrent.futures import ThreadPoolExecutor
 import filecmp
+import agent_profiles as profiles
 import http.client
 import json
 import os
@@ -345,4 +346,16 @@ def status_report(shortcut):
     for row in scripts:
         if row.endswith((": Missing", ": Differs from checkout", ": Not executable")):
             plan.setdefault("commands", []).append(row)
+    try:
+        state = profiles.status()
+        data = profiles.preferences()
+        lines.extend(["# Chrinux agents", "Shared agents: " + state,
+                      "Plannotator review: " + profiles.review_labels[data["review"]],
+                      "Superpowers: " + ("Enabled" if data["powers"] else "Off")])
+        if state == "Needs refresh":
+            plan["profiles"] = ["Enabled agents and skills: Needs refresh"]
+        for key in data["off"]:
+            plan.pop(key, None)
+    except (OSError, ValueError, RuntimeError):
+        lines.append("Agent settings: Check failed")
     return "\n".join([*lines, *settings, *scripts]), plan
