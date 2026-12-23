@@ -57,6 +57,8 @@ You spawn sol agents for easy or frontend tasks and astra for backed tasks, anyt
 
 dont span new branches unless promted to
 
+Passing a test shows the code matched the expectation someone wrote down. It doesn’t establish that the expectation was right. So dont be blinded by tests being correct and investigate deeper if needed. Also dont write superficial tests. 
+
 production access is always read only except asked otherwise
 
 In every repository, review new files before staging. Immediately before each commit, check the exact staged changes, commit message and author details for passwords, API keys, tokens, private keys, connection strings, personal data and private infrastructure. Repeat the check if anything changes. Before pushing, review every outgoing commit, including changes later removed.
