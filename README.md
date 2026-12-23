@@ -18,7 +18,7 @@ Chrinux opens a keyboard menu with a gold and peach pixel wordmark beside a ches
 
 | Home menu | What it does |
 | --- | --- |
-| Install or update tools | Press **U** to review and install missing tools and updates together. For manual selection, use Space to toggle tools and prompts, then Enter to apply. **Commands + tldr + Nano** and **Chrinux workflow** start checked on new machines. |
+| Install or update tools | Press **U** to review and install missing tools and updates together. For manual selection, use Space to toggle tools and prompts, then Enter to apply. **Commands, fzf, tldr, Nano** and **Chrinux workflow** start checked on new machines. |
 | Prompts (**p**) | Open PROMPT.md or AI_PROMPT.md. Saved edits publish to public GitHub on exit. |
 | Security | Choose OSV-Scanner, Semgrep, Gitleaks, agent security skills and Ponytail. Press **A** to select all five options. |
 | Update Chrinux | The neon 更新 (KOUSHIN) sign runs while Git pulls from main. Chrinux then refreshes managed commands. Reloads the menu automatically and preserves external commands and your overwrite setting. |
@@ -115,6 +115,22 @@ RTK and Codebase Memory MCP use the latest installation scripts downloaded from 
 
 Open a new terminal. Try `lsfolders ~`, `files .` or `tldr tar`. Run **`chrinux`** or `chrinux-setup` from any directory to reopen the menu after installing the commands. Keep the checkout in place. Start fresh agent sessions to load the global instructions.
 
+### Terminal search and utilities
+
+Base command setup installs [fzf](https://github.com/junegunn/fzf) and enables the same picker in interactive Bash and Zsh. On an existing machine, select **Update Chrinux** and open a new terminal. Press **Ctrl+R** for command history, **Ctrl+T** to insert a file path or **Alt+C** to change directories. The Zsh toolkit is optional.
+
+Under **Install or update tools**, select any of the following with Space, then press Enter. Press **V** to check versions or **U** to review missing tools and updates.
+
+| Tool | Try it |
+| --- | --- |
+| [Yazi](https://github.com/sxyazi/yazi) | Run `yazi`, use the arrows to browse, press Enter to open and `q` to quit. |
+| [Delta](https://github.com/dandavison/delta) | Run `git diff \| delta` to highlight changes without changing Git settings. |
+| [Lazygit](https://github.com/jesseduffield/lazygit) | Run `lazygit` inside a Git repository to review and stage changes. |
+| [Lazydocker](https://github.com/jesseduffield/lazydocker) | Run `lazydocker` to view containers and logs. Requires access to an existing Docker daemon. |
+| [Bandwhich](https://github.com/imsnif/bandwhich) | Run `bandwhich` to inspect traffic by process. Network capture can require extra permissions. Setup grants none. |
+
+Chrinux verifies the Linux x86-64 or ARM64 release before installing the executable and linking it under `~/.local/bin`. Existing external commands stay with their original package managers. Yazi uses unzip during installation.
+
 ### Zsh + terminal toolkit
 
 In `chrinux`, choose **Install or update tools → Zsh + terminal toolkit**. Press Space, Enter and review the confirmation. Rerun the same option to refresh packages and plugins. Open a new Zsh terminal afterward. If another shell is your login default, Chrinux separately offers to switch it with `chsh`. This defaults to **No**. Log out and back in after a switch. If Zsh is already your login shell, nothing changes there.
@@ -134,7 +150,7 @@ Run `./install.sh` for the commands, then optionally `./setup-agents.sh` for age
 
 The installer copies executable files from `commands/` into `~/.local/share/linux-custom-commands/bin` and adds a single source line to Bash and Zsh startup files. It skips existing executables on PATH and previously installed copies. Existing interactive aliases and functions keep precedence. Check a name with `type -a myip`.
 
-- Start with Bash and Git. The launcher checks for Python 3 before opening the menu. The installer uses sudo with apt-get, dnf or pacman for missing packages. On other distributions it lists packages to install manually. Base setup includes Nano, curl, lsof, Git, SSH, jq, XDG user directories, GDBus, tar and gzip. It installs Nautilus if none of the supported desktop file managers are present.
+- Start with Bash and Git. The launcher checks for Python 3 before opening the menu. The installer uses sudo with apt-get, dnf or pacman for missing packages. On other distributions it lists packages to install manually. Base setup includes fzf, Nano, curl, lsof, Git, SSH, jq, XDG user directories, GDBus, tar and gzip. It installs Nautilus if none of the supported desktop file managers are present.
 - A missing `tldr` gets its own Python environment using uv or Python venv and pip. On Debian or Ubuntu the venv package is `python3-venv`. Internet access is needed for downloads.
 - Use `files` in a graphical desktop session. Select VS Code for `openrepo` if `code` is missing. Direct interactive installs also prompt when VS Code is missing. The global instructions option works independently of agent installations. Sign in to your selected agent after installation.
 - Only the first use of the bundled `ai` needs access to the private helper repo. See below.

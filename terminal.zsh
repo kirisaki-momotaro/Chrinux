@@ -30,28 +30,7 @@ if (( $+commands[zoxide] )) && ! whence z >/dev/null && ! whence zi >/dev/null; 
     eval "$(command zoxide init zsh)"
 fi
 
-# Use a compact picker and respect existing fzf preferences.
-if [[ -z ${FZF_DEFAULT_OPTS+x} && -z ${FZF_DEFAULT_OPTS_FILE+x} ]]; then
-    export FZF_DEFAULT_OPTS='--height=45% --layout=reverse --border=rounded --info=inline'
-    if [[ -z ${NO_COLOR:-} ]]; then
-        FZF_DEFAULT_OPTS+=' --color=hl:cyan,hl+:cyan,pointer:yellow,marker:green,prompt:yellow'
-    fi
-fi
-
-# New fzf builds embed the Zsh bindings. Older packages ship them separately.
-if (( $+commands[fzf] && ! $+functions[fzf-history-widget] )); then
-    if _chrinux_keys=$(command fzf --zsh 2>/dev/null); then
-        eval "$_chrinux_keys"
-    else
-        for _chrinux_keys in /usr/share/{doc/fzf/examples,fzf,fzf/shell,fzf/shell-bindings}/key-bindings.zsh; do
-            if [[ -r $_chrinux_keys ]]; then
-                source "$_chrinux_keys"
-                break
-            fi
-        done
-    fi
-    unset _chrinux_keys
-fi
+source "$_chrinux_plugins/fzf.sh"
 
 # Reuse plugins already loaded by Oh My Zsh or another framework.
 if (( ! $+functions[enable-fzf-tab] )) && [[ $(bindkey '^I') == *' expand-or-complete' ]]; then

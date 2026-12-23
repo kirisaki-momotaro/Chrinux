@@ -29,6 +29,26 @@ EOF
     if bash "$OLDPWD/dependencies.sh" gitleaks 2>/dev/null; then exit 1; fi
     cmp gitleaks "$HOME/.local/bin/gitleaks"
 
+    # Verify an ARM64 tool, a failed refresh, and an external command without network access.
+    printf '#!/bin/sh\ntest "$1" = --version\n' > lazygit
+    tar -czf archive lazygit
+    mv lazygit expected-lazygit
+    sed -i 's|gitleaks/gitleaks|jesseduffield/lazygit|;s/example_linux/lazygit_1.0_linux/' curl
+    digest=$(sha256sum archive | cut -d' ' -f1)
+    mkdir isolated
+    for cmd in curl uname; do ln -s "$PWD/$cmd" "isolated/$cmd"; done
+    for cmd in jq sha256sum mkdir mktemp tar gzip chmod mv ln rm readlink cp; do
+        ln -s "$(command -v "$cmd")" "isolated/$cmd"
+    done
+    PATH="$PWD/isolated" /bin/bash "$OLDPWD/dependencies.sh" lazygit
+    cmp expected-lazygit "$HOME/.local/bin/lazygit"
+    echo corrupt >> archive
+    if PATH="$PWD/isolated" /bin/bash "$OLDPWD/dependencies.sh" lazygit 2>/dev/null; then exit 1; fi
+    cmp expected-lazygit "$HOME/.local/bin/lazygit"
+    ln -s /bin/true "$HOME/.local/bin/delta"
+    bash "$OLDPWD/dependencies.sh" delta
+    [[ $HOME/.local/bin/delta -ef /bin/true ]]
+
     # OSV ships a raw Linux binary with different architecture names.
     cat > curl <<'EOF'
 #!/bin/bash
@@ -190,14 +210,15 @@ done
 cat > "$sandbox/packages/apt-get" <<'EOF'
 #!/bin/bash
 if [[ $1 == install ]]; then
-    [[ ${*: -1} == nano ]] || exit 1
+    [[ ${*: -2} == "nano fzf" ]] || exit 1
+    /bin/ln -s /bin/true "$HOME/packages/fzf"
     /bin/ln -s /bin/true "$HOME/packages/nano"
 fi
 EOF
 printf '#!/bin/sh\nexec "$@"\n' > "$sandbox/packages/sudo"
 chmod +x "$sandbox/packages/"{sudo,apt-get}
 PATH="$sandbox/packages" /bin/bash dependencies.sh commands
-[[ -x $sandbox/packages/nano ]]
+[[ -x $sandbox/packages/nano && -x $sandbox/packages/fzf ]]
 PATH="$sandbox/packages" /bin/bash dependencies.sh commands
 (
     # Keep optional GPU setup offline and isolated from real drivers and browsers.
@@ -257,7 +278,7 @@ STUB
 )
 mkdir -p "$HOME/Documents/team/demo-project/.git" "$HOME/sample/a b"
 touch "$HOME/sample/.hidden"
-for stub in code nautilus ollama tldr myip; do
+for stub in code nautilus ollama tldr myip fzf; do
     printf '#!/bin/sh\nprintf "%%s\\n" "$@"\n' > "$sandbox/$stub"
     chmod +x "$sandbox/$stub"
 done
@@ -322,6 +343,19 @@ if grep -Fq 'private example rule' "$project/AGENTS.md"; then exit 1; fi
 bin=$HOME/.local/share/linux-custom-commands/bin
 [[ $(readlink -f "$bin/chrinux-setup") == "$PWD/chrinux-setup" ]]
 [[ $(readlink -f "$bin/chrinux") == "$PWD/chrinux-setup" ]]
+# Base setup loads embedded fzf shortcuts without the optional Zsh toolkit.
+cat > "$sandbox/fzf" <<'STUB'
+#!/bin/bash
+case $1 in
+    --bash) echo '__fzf_history__() { :; }' ;;
+    --zsh) echo 'fzf-history-widget() { :; }' ;;
+    *) exit 1 ;;
+esac
+STUB
+bash --norc -ic '. "$HOME/.bashrc"; declare -F __fzf_history__' 2>/dev/null
+if command -v zsh >/dev/null; then
+    zsh -fic '. "$HOME/.zshrc"; (( $+functions[fzf-history-widget] ))'
+fi
 python3 -B - <<'PY'
 import curses
 import runpy
@@ -435,7 +469,7 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
                 for tool in ("learning", "beautiful-mermaid", "showboat"):
                     screen.getch.side_effect = [10] + [ord("j")] * list(ui["tools"]).index(tool) + [ord(" "), 10]
                     assert menu(screen) == {"configure", "mine", "workflow", tool}
-                for tool in ("plannotator", "tutorial", "nvidia"):
+                for tool in ("plannotator", "tutorial", "nvidia", "yazi", "delta", "lazygit", "lazydocker", "bandwhich"):
                     keys = [10] + [ord("j")] * list(ui["tools"]).index(tool)
                     screen.getch.side_effect = keys + [10]
                     assert menu(screen) == {tool}
@@ -739,6 +773,8 @@ assert "Claude prompt: Needs refresh" in list(status.prompt_checks())
 review_row = "Plannotator: Missing"
 def fake_check(item):
     name, command = item
+    if name in status.terminal_releases or name == "fzf":
+        return name + ": Missing"
     return {"Nano": "Nano: 1.0   Update available to 2.0 (APT nano)",
             "Plannotator": review_row,
             "OSV-Scanner": "OSV-Scanner: Missing", "Semgrep": "Semgrep: 1.0   Update available to 2.0",
@@ -749,6 +785,8 @@ with patch.object(status, "tool_check", side_effect=fake_check), patch.object(st
     report, plan = status.status_report("Disabled")
     assert report.index("Claude prompt: Needs refresh") < report.index("Gitleaks: Missing") < report.index("VS Code: 1.0")
     assert {"gitleaks", "osv-scanner", "semgrep", "vscode", "configure", "nano"} <= plan.keys()
+    assert {"yazi", "delta", "lazygit", "lazydocker", "bandwhich"} <= plan.keys()
+    assert "fzf: Missing" in plan["commands"]
     assert "Plannotator: Missing" in report
     assert "Tutorial video tools: Optional install" in report
     assert not {"tutorial", "nvidia"} & plan.keys()

@@ -60,7 +60,7 @@ for launcher in chrinux chrinux-setup; do
         ln -sfnT "$PWD/chrinux-setup" "$bin/$launcher"
     fi
 done
-install -m644 shell.sh "$root/shell.sh"
+install -m644 fzf.sh shell.sh "$root/"
 if [[ $update == no || ! -e $root/overwrite ]]; then
     echo "$overwrite" > "$root/overwrite"
 fi

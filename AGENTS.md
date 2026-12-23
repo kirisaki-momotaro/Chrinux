@@ -26,6 +26,8 @@ Use the same read-only scan for V and U. Test the lucky cat, sushi conveyor and 
 
 Never replace the spaniel on any menu. Keep the neon samurai in the separate setup intro only. Verify the 47-column scene at 50×21 and 80×27, Enter to skip and Esc to cancel before running any installer.
 
+Keep [fzf](README.md#terminal-search-and-utilities) in base command setup for Bash and Zsh. Test Ctrl+R without the optional Zsh plugins. Keep Yazi, Delta, Lazygit, Lazydocker and Bandwhich individually selectable. Preserve external installs and verify release checksums before replacement. Bandwhich 0.23.1 lacks GitHub digests, so its fallback hashes apply only to those exact archives. Never grant capture privileges automatically.
+
 Keep Zsh optional. Test setup-zsh.sh and terminal.zsh with a temporary HOME and ZDOTDIR. Never use live package managers or chsh in tests. Verify repeated updates, failed staging, alias and theme preservation, and both outcomes of the separate login-shell question. Never track startup files, command history or backups.
 
 Test both “Modify Chrinux with AI” choices with stub CLIs from outside the checkout. Run them in the checkout after curses releases the terminal. Preserve normal permission prompts and return home on exit.

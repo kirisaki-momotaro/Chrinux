@@ -15,7 +15,7 @@ bash dependencies.sh zsh
 for plugin in Aloxaf/fzf-tab zsh-users/zsh-autosuggestions zsh-users/zsh-syntax-highlighting; do
     git clone --quiet --depth 1 "https://github.com/$plugin.git" "$release/${plugin#*/}"
 done
-cp terminal.zsh "$release/"
+cp terminal.zsh fzf.sh "$release/"
 zsh -n "$release/terminal.zsh"
 if [[ -e $rc ]]; then
     zsh -n "$rc"

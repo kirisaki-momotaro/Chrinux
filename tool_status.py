@@ -19,7 +19,12 @@ mermaid_package = root / "beautiful-mermaid/node_modules/beautiful-mermaid/packa
 review_skill = Path.home() / ".agents/skills/plannotator-review/SKILL.md"
 github = "https://api.github.com/repos/"
 # Each path selects the version field in the publisher's JSON response.
+terminal_releases = {
+    "Yazi": "sxyazi/yazi", "Delta": "dandavison/delta", "Lazygit": "jesseduffield/lazygit",
+    "Lazydocker": "jesseduffield/lazydocker", "Bandwhich": "imsnif/bandwhich",
+}
 sources = {
+    **{name: (github + publisher + "/releases/latest", "tag_name") for name, publisher in terminal_releases.items()},
     "VS Code": ("https://update.code.visualstudio.com/api/releases/stable", 0),
     "Chrome": ("https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions?pageSize=1", "versions", 0, "version"),
     "Codex": ("https://registry.npmjs.org/@openai/codex/latest", "version"),
@@ -126,10 +131,14 @@ def tool_check(item):
     if not match:
         return f"{name}: Version unknown"
     version = match[0]
+    if command == "fzf":
+        return f"fzf: {version}   Installed"
     if name == "Nano" or (name == "tldr" and not Path(path).resolve().is_relative_to(root)):
         return f"{name}: {package_status(path, version)}"
     state = comparison(version, latest(name))
     managed = {"osv-scanner": root / command, "plannotator": root / command, "showboat": root / "showboat/bin/showboat"}
+    if name in terminal_releases:
+        managed[command] = root / command
     if command in managed and "Update available" in state and Path(path).resolve() != managed[command].resolve():
         state = state.replace("Update available to", "External installation, update to")
     if name == "Ollama":
@@ -265,7 +274,8 @@ def status_report(shortcut):
         "Ollama": "ollama", "Codebase Memory": "codebase-memory-mcp",
         "VS Code": "code", "Chrome": "google-chrome-stable" if shutil.which("google-chrome-stable") else "google-chrome",
         "Codex": "codex", "Claude Code": "claude", "RTK": "rtk", "ast-grep": "ast-grep",
-        "Nano": "nano", "tldr": "tldr",
+        "Nano": "nano", "tldr": "tldr", "fzf": "fzf",
+        **{name: name.lower() for name in terminal_releases},
         "Showboat": "showboat", "Beautiful Mermaid": "beautiful-mermaid", "Plannotator": "plannotator",
     }
     # Only open network connections on request. Check independent publishers in parallel.
@@ -293,7 +303,7 @@ def status_report(shortcut):
         if command == "plannotator" and (first.endswith(": Missing") or not review_skill.is_file()):
             continue
         key = {"VS Code": "vscode", "Chrome": "chrome", "Codebase Memory": "memory",
-               "Nano": "commands", "tldr": "commands"}.get(name, command)
+               "Nano": "commands", "tldr": "commands", "fzf": "commands"}.get(name, command)
         apt = re.search(r"\(APT (nano|tldr|tldr-hs)\)$", first)
         plan.setdefault(apt[1] if apt else key, []).append(first)
 
@@ -327,6 +337,11 @@ def status_report(shortcut):
     scripts = list(command_checks())
     if not (root / "bin/chrinux-setup").is_file():
         scripts.insert(1, "chrinux-setup: Missing")
+    for hook in ("shell.sh", "fzf.sh"):
+        if not (root / hook).is_file():
+            scripts.append(f"{hook}: Missing")
+        elif not filecmp.cmp(repo / hook, root / hook, shallow=False):
+            scripts.append(f"{hook}: Differs from checkout")
     for row in scripts:
         if row.endswith((": Missing", ": Differs from checkout", ": Not executable")):
             plan.setdefault("commands", []).append(row)

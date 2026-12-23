@@ -157,10 +157,60 @@ download_release() {
     local publisher=$1 suffix=$2 asset digest
     curl -fsSL "https://api.github.com/repos/$publisher/releases/latest" -o release.json
     asset=$(jq -ce --arg suffix "$suffix" '.assets[] | select(.name | endswith($suffix))' release.json)
-    digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' <<< "$asset")
+    # Bandwhich 0.23.1 predates GitHub asset digests. Pin only these two exact archives.
+    case "$publisher/$(jq -r .name <<< "$asset")" in
+        imsnif/bandwhich/bandwhich-v0.23.1-x86_64-unknown-linux-musl.tar.gz)
+            digest=sha256:fec93e01c393cd3ef8aa168a675dffb8fa4841d5fd93390b5d14f238ae29e59c ;;
+        imsnif/bandwhich/bandwhich-v0.23.1-aarch64-unknown-linux-musl.tar.gz)
+            digest=sha256:6bbf084e5280a1a10833b8f466728ff428a7d637282c0487d6fcda0c4781357a ;;
+        *) digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' <<< "$asset") ;;
+    esac
     curl -fsSL "$(jq -er .browser_download_url <<< "$asset")" -o download
     echo "${digest#sha256:}  download" | sha256sum -c -
 }
+
+# Stage only the requested executable. Keep external commands and failed updates intact.
+terminal_tool() (
+    local tool=$1 arch go_arch temp bin=$HOME/.local/bin
+    if [[ -e $bin/$tool || -L $bin/$tool ]] || command -v "$tool" >/dev/null; then
+        if [[ ! -L $bin/$tool || $(readlink "$bin/$tool") != "$root/$tool" ]]; then
+            echo "Keeping external $tool. Update it with its original installer."
+            exit 0
+        fi
+    fi
+    case $(uname -m) in
+        x86_64) arch=x86_64; go_arch=x86_64 ;;
+        aarch64|arm64) arch=aarch64; go_arch=arm64 ;;
+        *) echo "$tool requires Linux x86-64 or ARM64." >&2; exit 1 ;;
+    esac
+    require curl jq sha256sum
+    if [[ $tool == yazi ]]; then require unzip; else require tar gzip; fi
+    mkdir -p "$bin" "$root"
+    temp=$(mktemp -d "$root/.$tool.XXXXXX")
+    trap 'rm -rf "$temp"' EXIT
+    cd "$temp"
+    case $tool in
+        yazi)
+            download_release sxyazi/yazi "yazi-$arch-unknown-linux-musl.zip"
+            unzip -p download "yazi-$arch-unknown-linux-musl/yazi" > "$tool" ;;
+        delta)
+            download_release dandavison/delta "-$arch-unknown-linux-gnu.tar.gz"
+            tar -xOzf download --wildcards 'delta-*/delta' > "$tool" ;;
+        lazygit)
+            download_release jesseduffield/lazygit "_linux_$go_arch.tar.gz"
+            tar -xOzf download "$tool" > "$tool" ;;
+        lazydocker)
+            download_release jesseduffield/lazydocker "_Linux_$go_arch.tar.gz"
+            tar -xOzf download "$tool" > "$tool" ;;
+        bandwhich)
+            download_release imsnif/bandwhich "-$arch-unknown-linux-musl.tar.gz"
+            tar -xOzf download "$tool" > "$tool" ;;
+    esac
+    chmod 755 "$tool"
+    "./$tool" --version
+    mv -T "$tool" "$root/$tool"
+    if [[ ! -L $bin/$tool ]]; then ln -sT "$root/$tool" "$bin/$tool"; fi
+)
 
 scanner_install() (
     local tool=$1 publisher suffix arch
@@ -266,13 +316,14 @@ CHECKSUMS
 )
 
 case "$1" in
+    yazi|delta|lazygit|lazydocker|bandwhich) terminal_tool "$1" ;;
     gitleaks|osv-scanner) scanner_install "$1" ;;
     plannotator) plannotator_install ;;
     menu)
         require python3
         python3 -c 'import curses' ;;
     commands)
-        require python3 curl lsof git ssh jq nano xdg-user-dir gdbus tar gzip
+        require python3 curl lsof git ssh jq nano xdg-user-dir gdbus tar gzip fzf
         if ! command -v nautilus dolphin nemo thunar >/dev/null; then
             require nautilus
         fi

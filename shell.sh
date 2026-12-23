@@ -66,4 +66,5 @@ if [ "$(command -v ai)" -ef "$_lcc_bin/ai" ]; then
         }
     fi
 fi
+if [[ -r $_lcc_bin/../fzf.sh ]]; then . "$_lcc_bin/../fzf.sh"; fi
 unset _lcc_bin _lcc_file _lcc_overwrite

@@ -25,7 +25,7 @@ codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
 claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
 plugin = "ponytail@ponytail"
 tools = {
-    "commands": ("Commands + tldr + Nano", "Install shell commands, tldr and Nano. Choose whether to replace conflicts."),
+    "commands": ("Commands, fzf, tldr, Nano", "Install commands and Ctrl+R history search for Bash and Zsh."),
     "workflow": (prompt_names["workflow"], "Help agents add commands and update the Chrinux repo with your approval."),
     "mine": (prompt_names["mine"], "Use my coding preferences and adapt explanations to each question."),
     "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
@@ -33,6 +33,11 @@ tools = {
     "gitleaks": ("Gitleaks", "Scan staged changes for secrets before committing. No Git hooks are installed."),
     "tutorial": ("Tutorial video tools", "Install Motion Canvas, recording tools and the Codex and Claude video skill."),
     "nvidia": ("NVIDIA drivers", "Install or update Ubuntu's recommended graphics driver for CUDA. Reboot after changes."),
+    "yazi": ("Yazi", "Browse files, preview contents and open files in desktop apps."),
+    "delta": ("Delta", "Highlight Git diffs. Try git diff | delta. Keep existing Git settings."),
+    "lazygit": ("Lazygit", "Review changes and manage Git branches in the terminal."),
+    "lazydocker": ("Lazydocker", "Manage containers and logs using an existing Docker installation."),
+    "bandwhich": ("Bandwhich", "Inspect network usage by process. Setup grants no capture privileges."),
     "ollama": ("Ollama", "Install Ollama locally. Use Choose local AI model to set the default for ai."),
     "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
     "claude": ("Claude Code", "Install or update Claude Code using its official installer."),
@@ -632,7 +637,7 @@ def menu(screen, resume=None, notice=""):
                 # Turning off the last prompt must never run the highlighted installer.
                 if not selected and enabled == initial_prompts and keys[cursor] not in prompt_names:
                     selected.add(keys[cursor])
-                if selected <= {"plannotator", "tutorial", "nvidia"} and enabled == initial_prompts:
+                if selected <= {"plannotator", "tutorial", "nvidia", "yazi", "delta", "lazygit", "lazydocker", "bandwhich"} and enabled == initial_prompts:
                     return selected
                 return selected | enabled | {"configure"}
             choice = keys[cursor]
@@ -831,7 +836,7 @@ def run_selection(selected, local_bin, original_path):
         enabled = sorted(selected & prompt_names.keys())
         if subprocess.call([repo / "setup-agents.sh", "configure", *enabled]):
             failures.append("Prompts")
-    if selected & {"codex", "claude", "rtk", "memory", "gitleaks", "ast-grep", "vscode", "osv-scanner", "semgrep", "showboat", "plannotator"} and local_bin not in original_path.split(":"):
+    if selected & {"yazi", "delta", "lazygit", "lazydocker", "bandwhich", "codex", "claude", "rtk", "memory", "gitleaks", "ast-grep", "vscode", "osv-scanner", "semgrep", "showboat", "plannotator"} and local_bin not in original_path.split(":"):
         print('Add this to your shell startup file: export PATH="$HOME/.local/bin:$PATH"')
     if "commands" in selected and not shutil.which("code"):
         print("Select Visual Studio Code in chrinux-setup before using openrepo.")
