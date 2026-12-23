@@ -139,6 +139,33 @@ The installer copies executable files from `commands/` into `~/.local/share/linu
 - Use `files` in a graphical desktop session. Select VS Code for `openrepo` if `code` is missing. Direct interactive installs also prompt when VS Code is missing. The global instructions option works independently of agent installations. Sign in to your selected agent after installation.
 - Only the first use of the bundled `ai` needs access to the private helper repo. See below.
 
+### Optional local tutorial recording
+
+Open `chrinux` → **Install or update tools**. Highlight **Tutorial video tools** and press Enter. Review the download and choose Yes. Select it again to refresh the installation. This option also works without NVIDIA hardware.
+
+- The installer downloads a private Node runtime, Playwright CLI and Chromium, Motion Canvas and esbuild for animated explanations, a Python 3.12 environment, Kokoro for English narration, WhisperX for word timing, OpenCV for zooms and FFmpeg with libass for subtitles. Allow several GB of disk space. Missing system packages may require sudo.
+- On x86-64, setup tries the CUDA 12.8 build when NVIDIA reports a GPU. It tests a computation and falls back to CPU if the test fails. ARM64 uses CPU. No separate CUDA toolkit is required.
+- To install or update Ubuntu's recommended GPU driver, choose **NVIDIA drivers** in the same menu. This separate confirmation allows system package changes, including switching driver branches. Save your work first. Reboot after a driver change, then refresh **Tutorial video tools**. Other distributions need their own driver manager.
+- Press **V** to check versions. **U** can offer updates for an existing tutorial installation. It never installs drivers or selects the first video download. The installer uses compatible releases. The PyTorch stack, CUDA build and model weights follow the tested versions in Chrinux.
+- From the checkout, `make tutorial-setup` installs the same tools. `make tutorial-drivers` only shows driver information and guidance.
+
+Setup links the [record-tutorial skill](record-tutorial/SKILL.md) into Codex and Claude Code. Existing personal skills take precedence. Start a new agent session and ask it to record a tutorial or animate an explanation. You can also use `$record-tutorial` in Codex or `/record-tutorial` in Claude Code. For example, “Record a local demo of exporting a PDF. Animate the steps and add narration and captions.” For an earlier installation, refresh **Tutorial video tools** to add the skill.
+
+For a recording, run these commands from a disposable working directory. Use a demo account and fictional data. Put one English scene per line in `script.txt`. The output directory must be new.
+
+```bash
+tools="$HOME/.local/share/linux-custom-commands/tutorial"
+export PATH="$tools/node_modules/.bin:$tools/env/bin:$PATH"
+export NODE_PATH="$tools/node_modules"
+playwright-cli open
+playwright-cli video-start demo.webm --cursor --size=1600x900
+# Drive the local demo with Playwright, then stop the recording.
+playwright-cli video-stop
+"$tools/env/bin/python" "$tools/tutorial.py" script.txt narration
+```
+
+Each numbered WAV has a matching entry in `narration/timings.json`. Word times are seconds from the start of that scene. Add the scene's start time when creating captions, then use FFmpeg's `ass` filter to render styled subtitles. Recording actions, caption design and editing are project-specific. Keep captures and generated files outside the checkout.
+
 ### Update another machine
 
 Use **Update Chrinux** from the home menu to refresh managed commands.

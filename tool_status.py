@@ -12,7 +12,7 @@ import subprocess
 from urllib.request import urlopen
 
 from agent_prompt import instruction_body, instruction_files, prompt_choices, prompt_names, repo
-from security import learning_status, security_status
+from security import learning_status, security_status, skill_dirs
 
 root = Path.home() / ".local/share/linux-custom-commands"
 mermaid_package = root / "beautiful-mermaid/node_modules/beautiful-mermaid/package.json"
@@ -33,6 +33,13 @@ sources = {
     "Semgrep": ("https://pypi.org/pypi/semgrep/json", "info", "version"),
     "Showboat": ("https://pypi.org/pypi/showboat/json", "info", "version"),
     "Plannotator": (github + "backnotprop/plannotator/releases/latest", "tag_name"),
+    "Motion Canvas": ("https://registry.npmjs.org/@motion-canvas/core/latest", "version"),
+    "esbuild": ("https://registry.npmjs.org/esbuild/latest", "version"),
+    "Playwright CLI": ("https://registry.npmjs.org/@playwright/cli/latest", "version"),
+    "Kokoro": ("https://pypi.org/pypi/kokoro/json", "info", "version"),
+    "WhisperX": ("https://pypi.org/pypi/whisperx/json", "info", "version"),
+    "FFmpeg bundle": ("https://pypi.org/pypi/imageio-ffmpeg/json", "info", "version"),
+    "OpenCV": ("https://pypi.org/pypi/opencv-python-headless/json", "info", "version"),
     "Beautiful Mermaid": ("https://registry.npmjs.org/beautiful-mermaid/latest", "version"),
     "Codebase Memory": (github + "DeusData/codebase-memory-mcp/releases/latest", "tag_name"),
     "Ponytail": (github + "DietrichGebert/ponytail/releases/latest", "tag_name"),
@@ -199,6 +206,58 @@ def command_checks():
         yield f"{source.name}: {state}"
 
 
+def tutorial_installed():
+    """Only mark a usable recording environment as installed."""
+    return all((root / "tutorial" / item).is_file() for item in (
+        "tutorial.py", "env/bin/python", "env/bin/ffmpeg", "node_modules/.bin/playwright-cli",
+        "models/config.json", "models/kokoro-v1_0.pth", "models/af_heart.pt",
+        "models/wav2vec2_fairseq_base_ls960_asr_ls960.pth",
+    ))
+
+
+def tutorial_checks(pool):
+    """Read package metadata without starting a browser or loading GPU models."""
+    driver = output("nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader") or ""
+    version = driver.partition("\n")[0]
+    if re.fullmatch(r"\d+(?:\.\d+)+", version):
+        yield f"NVIDIA driver: {version}   Installed"
+    else:
+        yield "NVIDIA driver: CPU available"
+    if not tutorial_installed():
+        yield "Tutorial video tools: Optional install"
+        return
+    for agent, directory in zip(("Codex", "Claude"), skill_dirs()):
+        skill = directory / "record-tutorial"
+        if not (skill / "SKILL.md").is_file():
+            state = "Check failed" if skill.is_symlink() or skill.exists() else "Missing"
+        else:
+            state = "Installed" if skill.resolve() == repo / "record-tutorial" else "Personal skill"
+        yield f"{agent} video skill: {state}"
+    folder = root / "tutorial"
+    packages = {"Kokoro": "kokoro", "WhisperX": "whisperx", "FFmpeg bundle": "imageio_ffmpeg",
+                "OpenCV": "opencv_python_headless"}
+    node_tools = {"Playwright CLI": "@playwright/cli", "Motion Canvas": "@motion-canvas/core", "esbuild": "esbuild"}
+    releases = {name: pool.submit(latest, name) for name in (*node_tools, *packages)}
+    for name, package in node_tools.items():
+        try:
+            manifest = folder / "node_modules" / package / "package.json"
+            version = json.loads(manifest.read_text())["version"]
+            if not isinstance(version, str) or not re.fullmatch(r"\d+(?:\.\d+)+", version):
+                raise ValueError
+            yield f"{name}: {comparison(version, releases[name].result())}"
+        except FileNotFoundError:
+            yield f"{name}: Missing"
+        except (OSError, ValueError, LookupError, TypeError):
+            yield f"{name}: Check failed"
+    site = folder / "env/lib/python3.12/site-packages"
+    for name, package in packages.items():
+        versions = [path.name.partition("-")[2].removesuffix(".dist-info") for path in site.glob(package + "-*.dist-info")]
+        if len(versions) == 1 and re.fullmatch(r"\d+(?:\.\d+)+", versions[0]):
+            yield f"{name}: {comparison(versions[0], releases[name].result())}"
+        else:
+            yield f"{name}: Check failed"
+
+
 def status_report(shortcut):
     """Return display text and the installer keys supported by this scan."""
     commands = {
@@ -214,6 +273,7 @@ def status_report(shortcut):
         remote = pool.submit(latest, "Chrinux")
         plugin = pool.submit(latest, "Ponytail")
         rows = list(pool.map(tool_check, commands.items()))
+        video = list(tutorial_checks(pool))
     head = output("git", "rev-parse", "HEAD")
     upstream = remote.result()
     state = "Unknown" if not head or not upstream else "Up to date" if head == upstream else "Differs from GitHub main"
@@ -255,6 +315,11 @@ def status_report(shortcut):
         if state == "Missing" or "   Update available to " in state:
             plan.setdefault("ponytail", []).append(f"Ponytail for {name}: {state}")
         lines.append(f"{name}: {state}")
+    lines.append("# Tutorial video")
+    for row in video:
+        lines.append(row)
+        if row.endswith(": Missing") or "   Update available to " in row:
+            plan.setdefault("tutorial", []).append(row)
     settings = list(local_checks(shortcut))
     for row in settings:
         if row.endswith((": Missing", ": Not configured")):

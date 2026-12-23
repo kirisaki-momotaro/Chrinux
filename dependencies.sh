@@ -31,6 +31,7 @@ require() {
         case "$cmd" in
             python3) if command -v pacman >/dev/null; then package=python; fi ;;
             node) package=nodejs ;;
+            ubuntu-drivers) package=ubuntu-drivers-common ;;
             ssh) package=openssh-client
                 if command -v dnf >/dev/null; then package=openssh-clients; fi
                 if command -v pacman >/dev/null; then package=openssh; fi ;;
@@ -280,6 +281,25 @@ case "$1" in
     vscode) vscode ;;
     chrome) chrome ;;
     python-tools) python_tools ;;
+    nvidia)
+        if ! grep -qx 'ID=ubuntu' /etc/os-release || ! command -v apt-get >/dev/null; then
+            echo "Automatic driver setup requires Ubuntu. See https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/" >&2
+            exit 1
+        fi
+        require ubuntu-drivers
+        sudo apt-get update
+        # Accept only Ubuntu's recommended NVIDIA package, never arbitrary device output.
+        driver=$(LC_ALL=C ubuntu-drivers devices | awk '$1 == "driver" && $NF == "recommended" && $3 ~ /^nvidia-driver-[0-9]+(-server)?(-open)?$/ {print $3}' | sort -u)
+        if [[ -z $driver || $driver == *$'\n'* ]]; then
+            echo "No unique recommended NVIDIA driver found. Check Additional Drivers in Ubuntu." >&2
+            exit 1
+        fi
+        echo "Ubuntu recommends $driver. Review the package changes before continuing."
+        sudo apt-get install -- "$driver"
+        echo "After driver changes, reboot and refresh Tutorial video tools in Chrinux." ;;
+    tutorial)
+        require node npm grep
+        python_tools ;;
     beautiful-mermaid)
         require node npm
         # Keep the renderer out of the user's project and skip npm lifecycle scripts.

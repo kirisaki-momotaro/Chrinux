@@ -199,6 +199,62 @@ chmod +x "$sandbox/packages/"{sudo,apt-get}
 PATH="$sandbox/packages" /bin/bash dependencies.sh commands
 [[ -x $sandbox/packages/nano ]]
 PATH="$sandbox/packages" /bin/bash dependencies.sh commands
+(
+    # Keep optional GPU setup offline and isolated from real drivers and browsers.
+    export HOME="$sandbox/video" PATH="$sandbox/video/bin"
+    /bin/mkdir -p "$PATH"
+    export CLAUDE_CONFIG_DIR="$HOME/custom-claude"
+    for tool in cat grep mkdir cp dirname awk sort ln; do /bin/ln -s "/usr/bin/$tool" "$PATH/$tool"; done
+    for tool in python3 node playwright-cli playwright esbuild; do /bin/ln -s /bin/true "$PATH/$tool"; done
+    printf '#!/bin/sh\nexec "$@"\n' > "$PATH/sudo"
+    printf '#!/bin/sh\necho x86_64\n' > "$PATH/uname"
+    printf '#!/bin/sh\necho GPU\n' > "$PATH/nvidia-smi"
+    cat > "$PATH/apt-get" <<'STUB'
+#!/bin/bash
+if [[ $1 == install ]]; then
+    echo "$*" >> "$HOME/packages"
+    if [[ ${*: -1} == npm ]]; then
+        printf '#!/bin/sh\necho "$*" > "$HOME/npm-args"\n' > "$HOME/bin/npm"
+        /bin/chmod +x "$HOME/bin/npm"
+    fi
+fi
+STUB
+    cat > "$PATH/uv" <<'STUB'
+#!/bin/bash
+if [[ $1 == venv ]]; then
+    mkdir -p env/bin
+    printf '#!/bin/bash\n[[ $2 != *torch.ones* || $probe == yes ]]\n' > env/bin/python
+    /bin/chmod +x env/bin/python
+else
+    echo "$6" >> "$HOME/backends"
+fi
+STUB
+    /bin/chmod +x "$PATH"/{sudo,uname,nvidia-smi,apt-get,uv}
+    /bin/bash dependencies.sh tutorial
+    /bin/bash dependencies.sh tutorial
+    [[ $(<"$HOME/packages") == "install -y -- npm" ]]
+    # Simulate Ubuntu even when running the suite on a different distribution.
+    /bin/sed "s|/etc/os-release|$HOME/os-release|" dependencies.sh > "$HOME/driver-test"
+    echo ID=ubuntu > "$HOME/os-release"
+    printf '#!/bin/sh\necho "driver : $candidate - distro non-free recommended"\n' > "$PATH/ubuntu-drivers"
+    /bin/chmod +x "$PATH/ubuntu-drivers"
+    if candidate=unrelated /bin/bash "$HOME/driver-test" nvidia 2>/dev/null; then exit 1; fi
+    candidate=nvidia-driver-595-open /bin/bash "$HOME/driver-test" nvidia
+    [[ $(<"$HOME/packages") == $'install -y -- npm\ninstall -- nvidia-driver-595-open' ]]
+    probe=yes /bin/bash setup-tutorial.sh
+    [[ $(<"$HOME/npm-args") == *"@motion-canvas/core@3 @motion-canvas/2d@3 esbuild@latest"* ]]
+    codex_skill=$HOME/.agents/skills/record-tutorial
+    claude_skill=$CLAUDE_CONFIG_DIR/skills/record-tutorial
+    [[ $codex_skill -ef record-tutorial && $claude_skill -ef record-tutorial ]]
+    /bin/rm "$claude_skill"
+    mkdir "$claude_skill"
+    echo personal > "$claude_skill/SKILL.md"
+    probe=no /bin/bash setup-tutorial.sh
+    [[ $codex_skill -ef record-tutorial && $(<"$claude_skill/SKILL.md") == personal ]]
+    /bin/rm "$PATH/nvidia-smi"
+    /bin/bash setup-tutorial.sh
+    [[ $(<"$HOME/backends") == $'cu128\ncu128\ncpu\ncpu' ]]
+)
 mkdir -p "$HOME/Documents/team/demo-project/.git" "$HOME/sample/a b"
 touch "$HOME/sample/.hidden"
 for stub in code nautilus ollama tldr myip; do
@@ -379,8 +435,14 @@ with patch.object(curses, "curs_set"), patch.object(curses, "set_escdelay", crea
                 for tool in ("learning", "beautiful-mermaid", "showboat"):
                     screen.getch.side_effect = [10] + [ord("j")] * list(ui["tools"]).index(tool) + [ord(" "), 10]
                     assert menu(screen) == {"configure", "mine", "workflow", tool}
-                screen.getch.side_effect = [10] + [ord("j")] * list(ui["tools"]).index("plannotator") + [10]
-                assert menu(screen) == {"plannotator"}
+                for tool in ("plannotator", "tutorial", "nvidia"):
+                    keys = [10] + [ord("j")] * list(ui["tools"]).index(tool)
+                    screen.getch.side_effect = keys + [10]
+                    assert menu(screen) == {tool}
+                    screen.getch.side_effect = keys + [27, 27]
+                    assert not menu(screen)
+                screen.getch.side_effect = [10] + [ord("j")] * list(ui["tools"]).index("tutorial") + [32, ord("j"), 32, 10]
+                assert menu(screen) == {"tutorial", "nvidia"}
         with patch.dict(menu.__globals__, security_status=lambda: "Enabled", panel=Mock()) as env:
             for accepted in (False, True):
                 env["panel"].return_value = accepted
@@ -688,6 +750,13 @@ with patch.object(status, "tool_check", side_effect=fake_check), patch.object(st
     assert report.index("Claude prompt: Needs refresh") < report.index("Gitleaks: Missing") < report.index("VS Code: 1.0")
     assert {"gitleaks", "osv-scanner", "semgrep", "vscode", "configure", "nano"} <= plan.keys()
     assert "Plannotator: Missing" in report
+    assert "Tutorial video tools: Optional install" in report
+    assert not {"tutorial", "nvidia"} & plan.keys()
+    with patch.object(status, "tutorial_installed", return_value=True):
+        report, updates = status.status_report("Disabled")
+        assert "Motion Canvas: Missing" in report and "tutorial" in updates
+    with patch.object(status, "tutorial_checks", return_value=["Kokoro: 0.9.4   Update available to 0.9.5"]):
+        assert "tutorial" in status.status_report("Disabled")[1]
     assert not {"learning", "security-skills", "plannotator"} & plan.keys()
     assert "Learning skills: Needs refresh" in report
     assert not {"ollama", "claude", "codex", "screenshot", "apply-ai"} & plan.keys()
@@ -711,6 +780,7 @@ with patch.dict(ui["run_selection"].__globals__, install=Mock(), run=Mock(), con
     env["confirm"].return_value = False
     env["install"].reset_mock()
     assert ui["run_selection"]({"plannotator"}, "/bin", "/bin") == 0
+    assert ui["run_selection"]({"tutorial", "nvidia"}, "/bin", "/bin") == 0
     env["install"].assert_not_called()
     assert ui["run_selection"](set(ui["security"]), "/bin", "/bin") == 0
     env["install"].assert_not_called()
@@ -718,6 +788,15 @@ with patch.dict(ui["run_selection"].__globals__, install=Mock(), run=Mock(), con
     assert ui["run_selection"](set(ui["security"]), "/bin", "/bin") == 0
     assert {c.args[0] for c in env["install"].call_args_list} == set(ui["security"])
     assert call.call_count == 1
+
+with patch.dict(ui["run_selection"].__globals__, confirm=Mock(return_value=True), run=Mock()) as env:
+    assert ui["run_selection"]({"tutorial", "nvidia"}, "/bin", "/bin") == 0
+    assert [c.args for c in env["run"].call_args_list] == [
+        ("bash", "dependencies.sh", "tutorial"), ("bash", "setup-tutorial.sh"), ("bash", "dependencies.sh", "nvidia")]
+    assert env["confirm"].call_count == 2
+    env["run"].reset_mock()
+    assert ui["run_selection"]({"batch", "nvidia"}, "/bin", "/bin") == 0
+    env["run"].assert_not_called()
 
 # Run interactive agents from another directory without contacting either service.
 import tempfile

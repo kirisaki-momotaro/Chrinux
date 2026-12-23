@@ -15,7 +15,7 @@ from pathlib import Path
 from agent_prompt import ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
 from security import configure_security, install_learning, learning_status, security_status
 from terminal_ui import confirm, panel, setup_keyboard, transfer_scene
-from tool_status import mermaid_package, review_skill, status_report
+from tool_status import mermaid_package, review_skill, status_report, tutorial_installed
 
 repo = Path(__file__).resolve().parent
 home = Path.home()
@@ -31,6 +31,8 @@ tools = {
     "vscode": ("Visual Studio Code", "Install or update VS Code so openrepo can launch your projects."),
     "zsh": ("Zsh + terminal toolkit", "Update Zsh, fuzzy search, suggestions and colors. Keep your theme."),
     "gitleaks": ("Gitleaks", "Scan staged changes for secrets before committing. No Git hooks are installed."),
+    "tutorial": ("Tutorial video tools", "Install Motion Canvas, recording tools and the Codex and Claude video skill."),
+    "nvidia": ("NVIDIA drivers", "Install or update Ubuntu's recommended graphics driver for CUDA. Reboot after changes."),
     "ollama": ("Ollama", "Install Ollama locally. Use Choose local AI model to set the default for ai."),
     "codex": ("Codex CLI", "Install or update the Codex terminal agent using its official installer."),
     "claude": ("Claude Code", "Install or update Claude Code using its official installer."),
@@ -395,6 +397,8 @@ def menu(screen, resume=None, notice=""):
         "ponytail": any((base / "plugins/cache/ponytail/ponytail").exists() for base in (codex, claude)),
         "vscode": shutil.which("code"),
         "chrome": shutil.which("google-chrome-stable") or shutil.which("google-chrome"),
+        "tutorial": tutorial_installed(),
+        "nvidia": shutil.which("nvidia-smi"),
         "memory": shutil.which("codebase-memory-mcp"),
         "learning": learning_status() in ("Enabled", "Personal skills"),
         "beautiful-mermaid": mermaid_package.is_file(),
@@ -496,7 +500,7 @@ def menu(screen, resume=None, notice=""):
                 screen.addnstr(y, left + 2, f" {pointer} {name:<{span - 3}}", span, paint)
                 continue
             action = "Detected" if installed.get(tool, shutil.which(tool)) else "Install"
-            if tool == "zsh" and installed[tool]:
+            if tool in ("zsh", "tutorial", "nvidia") and installed[tool]:
                 action = "Refresh"
             if tool == "commands" and installed[tool]:
                 action = "Add missing"
@@ -628,7 +632,7 @@ def menu(screen, resume=None, notice=""):
                 # Turning off the last prompt must never run the highlighted installer.
                 if not selected and enabled == initial_prompts and keys[cursor] not in prompt_names:
                     selected.add(keys[cursor])
-                if selected == {"plannotator"} and enabled == initial_prompts:
+                if selected <= {"plannotator", "tutorial", "nvidia"} and enabled == initial_prompts:
                     return selected
                 return selected | enabled | {"configure"}
             choice = keys[cursor]
@@ -698,6 +702,9 @@ def install(tool):
     elif tool == "ponytail":
         run("bash", "dependencies.sh", "agents")
         ponytail()
+    elif tool == "tutorial":
+        run("bash", "dependencies.sh", "tutorial")
+        run("bash", "setup-tutorial.sh")
     elif tool == "learning":
         install_learning()
     elif tool in ("ast-grep", "semgrep", "showboat"):
@@ -777,7 +784,20 @@ def run_selection(selected, local_bin, original_path):
     for tool, (name, description) in choices.items():
         if tool in prompt_names or tool not in selected:
             continue
-        if tool == "security-skills":
+        if tool == "nvidia":
+            if "batch" in selected or not confirm("Install or update NVIDIA drivers?", (
+                "Ubuntu only. Refresh APT and install the recommended NVIDIA driver system-wide. "
+                "This can replace the current driver branch and affect the display. Requires sudo. "
+                "Save work first. Reboot manually after changes, then refresh Tutorial video tools."
+            )):
+                continue
+        elif tool == "tutorial":
+            if not confirm("Install or update tutorial tools?", description + (
+                " Downloads several GB for Playwright, animation, speech and captions. Links record-tutorial for both agents and preserves personal skills. Missing packages may need sudo. "
+                "Leaves the system GPU driver unchanged."
+            )):
+                continue
+        elif tool == "security-skills":
             if not confirm("Enable security reviews?", (
                 "Install Sharp Edges, Insecure Defaults, OpenAI Security Best Practices and Threat Model from GitHub. "
                 "Add security-checks and global Codex and Claude rules for all projects. "
