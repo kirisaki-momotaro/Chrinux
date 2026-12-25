@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ $OSTYPE == darwin* ]]; then
+    bash test-macos.sh
+    exec bash test-zsh.sh
+fi
 sandbox=$(mktemp -d)
 trap 'rm -rf "$sandbox"' EXIT
 export HOME=$sandbox ZDOTDIR=$sandbox XDG_CONFIG_HOME=$sandbox/.config

@@ -4,12 +4,30 @@ A portable Bash and Zsh toolkit for opening projects, managing ports and files, 
 
 ![Chrinux home menu, keyboard navigation through setup, toggling My prompts, browsing a sample status report, and opening the Prompts menu](docs/demos/setup-demo.gif)
 
+## Install on a Mac
+
+Use a native terminal with Git, [Homebrew](https://brew.sh) on PATH and Python 3.10 or later with curses. Keep the checkout in place so the launchers can find it.
+
+~~~bash
+git clone git@github.com:kirisaki-momotaro/Chrinux.git ~/Chrinux
+cd ~/Chrinux
+./install.sh
+~~~
+
+Open a fresh terminal and run `chrinux`. The installer adds the shared shell hook to Bash and Zsh, initializes missing ai prompts and installs commands under `~/.local/share/linux-custom-commands`. This directory name is shared with Linux. Existing commands are skipped by default. To refresh managed commands, run `./install.sh --update`.
+
+- **Desktop** — `files` opens folders or reveals files in Finder. `openrepo` tries the VS Code CLI, the VS Code app, Cursor and then Finder. Mac Screenshot opens the toolbar normally bound to Shift+Command+5.
+- **Tools** — Homebrew handles Mac software and casks. Python utilities use separate environments. The Zsh toolkit is optional. Mac graphics reports hardware information and leaves drivers to Software Update.
+- **Local AI** — Choose an Ollama model from the menu. On Mac, `ai` uses Ollama directly for questions, pipelines, `-v`, `-c`, `-e` and `-m`. The default Mac path needs no private repository. An existing helper checkout or an explicit `LIL_HELPER_URL` selects the original helper. Local prompts are preserved on update.
+- **Video** — The optional tutorial stack targets Apple Silicon, macOS 15 or later and native ARM64 packages. It uses CPU narration, a private Node runtime and the same model checksum checks as Linux. It downloads several GB only when selected.
+- **Development** — Run `make test` for offline Mac and Zsh checks. Installers and external applications are simulated. Run the Linux tests on Ubuntu separately.
+
 ## Install on a Linux machine
 
 Run as your regular user with Git and Bash installed. If you have Make, `make help` lists the setup and test shortcuts. Use a permanent checkout so agents can find it later.
 
 ~~~bash
-git clone git@github.com:kirisaki-momotaro/chrinux-linux-setup-cli.git ~/chrinux-linux-setup-cli
+git clone git@github.com:kirisaki-momotaro/Chrinux.git ~/chrinux-linux-setup-cli
 cd ~/chrinux-linux-setup-cli
 ./chrinux-setup
 ~~~
@@ -195,7 +213,7 @@ The installer copies executable files from `commands/` into `~/.local/share/linu
 - Start with Bash and Git. The launcher checks for Python 3 before opening the menu. The installer uses sudo with apt-get, dnf or pacman for missing packages. On other distributions it lists packages to install manually. Base setup includes fzf, Nano, curl, lsof, Git, SSH, jq, XDG user directories, GDBus, tar and gzip. It installs Nautilus if none of the supported desktop file managers are present.
 - A missing `tldr` gets its own Python environment using uv or Python venv and pip. On Debian or Ubuntu the venv package is `python3-venv`. Internet access is needed for downloads.
 - Use `files` in a graphical desktop session. Select VS Code for `openrepo` if `code` is missing. Direct interactive installs also prompt when VS Code is missing. The global instructions option works independently of agent installations. Sign in to your selected agent after installation.
-- Only the first use of the bundled `ai` needs access to the private helper repo. See below.
+- The Linux version of `ai` needs access to the private helper repo on first use. See below.
 
 ### Optional local tutorial recording
 
@@ -337,7 +355,7 @@ Command setup offers to choose the default model. To switch later, select **Choo
 
 ### First use of ai
 
-If `type -a ai` shows a pre-existing tool, use the overwrite option to activate this version. Running `ai` clones the full [local-lil-helper](https://github.com/Starttech-Labs/local-lil-helper) repository at revision `f03df2d` into the suite directory. The default SSH URL requires an authorized GitHub key. For a separate work SSH identity, use your configured host alias on the first run, for example
+If `type -a ai` shows a pre-existing tool, use the overwrite option to activate this version. On Linux, running `ai` clones the full [local-lil-helper](https://github.com/Starttech-Labs/local-lil-helper) repository at revision `f03df2d` into the suite directory. The default SSH URL requires an authorized GitHub key. For a separate work SSH identity, use your configured host alias on the first run, for example
 
 ~~~bash
 LIL_HELPER_URL=git@your-ssh-alias:Starttech-Labs/local-lil-helper.git ai
@@ -357,7 +375,7 @@ ai -m qwen3.5:2b explain swap
 aiask show disk space
 ~~~
 
-The launcher forwards arguments to the upstream executable. `aic` and `aie` abbreviate command and explanation mode. `aiask` asks before executing the generated shell command. **`airn` executes model output immediately** with your shell privileges.
+In helper mode the launcher forwards arguments to the upstream executable. `aic` and `aie` abbreviate command and explanation mode. `aiask` asks before executing the generated shell command. **`airn` executes model output immediately** with your shell privileges.
 
 ## Add a command by hand
 

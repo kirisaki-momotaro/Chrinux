@@ -44,17 +44,21 @@ agent_profiles.py generates both client formats and keeps preferences machine-lo
 
 Use agent_prompt.py for public role editing. Validate nested paths before any Git action. Route Enter and `chrinux prompt agent NAME` through the same Nano editor as the shared prompts. Require full-file confirmation for first publication of an existing untracked role. Preserve dirty tracked files. Save publishes just the selected definition and deletion needs confirmation. Test adds, edits, cancellations, deletion, privacy failures and sync against a disposable bare remote. Never publish real test data. Keep machine choices out of Git.
 
-## Personal Linux commands
+## macOS and Linux support
+
+Keep macOS package selection in macos.sh and dispatch it from dependencies.sh. Preserve the Linux package paths. Test with `make test` on macOS and `make test && make test-zsh` on Ubuntu. Keep package managers, external apps, login changes, speech downloads and model calls isolated in the tests. Use the system Bash 3.2 and BSD utilities on Mac. Keep Apple graphics checks read-only.
+
+## Personal Linux and macOS commands
 
 Test Chrome package selection with stub downloads and package managers. Keep browser installation opt-in.
 Verify Codebase Memory setup enables auto_index after installation using a stub CLI in the temporary home.
 
-Before adding a personal Linux command, ask whether to add it to Chrinux and publish it publicly or keep it local. Wait for an answer unless the user already specified the scope. Keep local-only commands outside this checkout and project-specific tools in their own project. Follow the steps below only for approved Chrinux additions. Respect requests to skip installation or publication.
+Before adding a personal Linux or macOS command, ask whether to add it to Chrinux and publish it publicly or keep it local. Wait for an answer unless the user already specified the scope. Keep local-only commands outside this checkout and project-specific tools in their own project. Follow the steps below only for approved Chrinux additions. Respect requests to skip installation or publication.
 
 Always check new files, diffs, outgoing commits and author metadata for private information before staging, committing or pushing. Look for secrets, personal details, machine paths and private infrastructure. Stop on a possible leak and identify the location without repeating sensitive values.
 
-1. Check the Git remote, branch, status and upstream. Use main on kirisaki-momotaro/chrinux-linux-setup-cli. Fetch and fast-forward before editing. If there are unrelated local commits or conflicting edits, isolate the work in a detached worktree based on origin/main. Preserve existing work.
-2. Add an executable file in commands/ with a shebang. Use the existing scripts as examples. Identify every runtime dependency. Add missing executable checks and package mappings to dependencies.sh for apt, dnf and pacman so setup installs them automatically. Keep optional large downloads opt-in. Test missing and already installed dependencies with fake package managers in test.sh. Document usage and dependencies in README.md. Only change shell.sh when the command needs shell integration.
+1. Check the Git remote, branch, status and upstream. Use main on kirisaki-momotaro/Chrinux. Fetch and fast-forward before editing. If there are unrelated local commits or conflicting edits, isolate the work in a detached worktree based on origin/main. Preserve existing work.
+2. Add an executable file in commands/ with a shebang. Use the existing scripts as examples. Identify every runtime dependency. Add missing executable checks and package mappings to dependencies.sh for apt, dnf and pacman and update macos.sh for Homebrew so setup installs them automatically. Keep optional large downloads opt-in. Test missing and already installed dependencies with fake package managers in test.sh. Document usage and dependencies in README.md. Only change shell.sh when the command needs shell integration.
 3. Exercise the new command safely with temporary data and run bash test.sh. Review the diff for secrets, machine-specific paths and unrelated changes.
 4. Run ./install.sh from the permanent checkout. It discovers executable files and skips collisions. If updating an existing suite command, refresh only its managed copy with install -m755 commands/NAME "$HOME/.local/share/linux-custom-commands/bin/NAME". Respect unrelated existing commands. Check what a new shell resolves.
 5. With publication approval, commit just the requested files and push the requested command to origin/main. Verify the remote commit. Never force-push. If a separate worktree was necessary, fast-forward the permanent checkout when safe and install the new command there. Report the command, an example, install status and push result.

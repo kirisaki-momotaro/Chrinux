@@ -35,4 +35,9 @@ else
     "$environment/bin/python" -m pip install --upgrade "$package"
 fi
 "$environment/bin/$1" --version
-ln -sfnT "$environment/bin/$1" "$destination/$1"
+if [[ $OSTYPE == darwin* ]]; then
+    [[ ! -d $destination/$1 ]] || exit 1
+    ln -sfh "$environment/bin/$1" "$destination/$1"
+else
+    ln -sfnT "$environment/bin/$1" "$destination/$1"
+fi

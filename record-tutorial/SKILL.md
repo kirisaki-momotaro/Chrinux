@@ -13,7 +13,7 @@ export PATH="$tools/node_modules/.bin:$tools/env/bin:$PATH"
 export NODE_PATH="$tools/node_modules"
 ```
 
-Check the tools needed for the request. If missing, use Chrinux → Install or update tools → Tutorial video tools. This can download several GB. Respect installation permissions. CUDA speeds up speech and timing when available. CPU works too. Leave graphics driver changes to a separate explicit request.
+Check the tools needed for the request. If missing, use Chrinux → Install or update tools → Tutorial video tools. This can download several GB. Respect installation permissions. CUDA speeds up speech and timing when available. CPU works too. On Apple Silicon use the native macOS CPU environment. Mac graphics drivers are part of macOS. Leave graphics driver changes to a separate explicit request.
 
 ## Capture and animate
 

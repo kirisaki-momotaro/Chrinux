@@ -17,7 +17,7 @@ import agent_profiles as profiles
 from agent_prompt import configure, edit_role, git, refresh, ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
 from security import configure_security, install_learning, install_security_skills, security_status
 from terminal_ui import prompt_tape, confirm, panel, setup_keyboard, transfer_scene
-from tool_status import mermaid_package, review_skill, status_report, tutorial_installed
+from tool_status import mac_app, mermaid_package, review_skill, status_report, tutorial_installed
 
 repo = Path(__file__).resolve().parent
 home = Path.home()
@@ -57,6 +57,16 @@ tools = {
     "ast-grep": ("ast-grep", "Install syntax-aware code search in a separate Python environment."),
     "screenshot": ("Shift+Win+S screenshot", "Add Shift+Win+S to GNOME's screenshot picker. Keep Print Screen active."),
 }
+mac = sys.platform == "darwin"
+if mac:
+    tools.update({
+        "chrome": ("Google Chrome", "Install or upgrade Google Chrome with Homebrew."),
+        "screenshot": ("Mac Screenshot", "Open the built-in screenshot toolbar. You can also press Shift+Command+5."),
+        "graphics": ("Mac graphics", "Check the Mac GPU and Metal support. Drivers ship with macOS."),
+        "codex": ("Codex CLI", "Install or upgrade the Codex CLI with Homebrew."),
+        "claude": ("Claude Code", "Install or upgrade Claude Code with Homebrew."),
+    })
+    del tools["nvidia"]
 prompts = {
     "rules": ("Security rules", "Add or remove security instructions for both Codex and Claude Code."),
     "mine": ("PROMPT.md", "Codex and Claude preferences. Save and exit to publish publicly on GitHub."),
@@ -78,7 +88,7 @@ tool_groups = {
     "AI and review": ("codex", "claude", "ollama", "rtk", "memory", "plannotator"),
     "Security": ("osv-scanner", "semgrep", "gitleaks"),
     "Terminal and desktop": ("zsh", "yazi", "bandwhich", "screenshot"),
-    "Learning and video": ("beautiful-mermaid", "showboat", "tutorial", "nvidia"),
+    "Learning and video": ("beautiful-mermaid", "showboat", "tutorial", "graphics" if mac else "nvidia"),
     "Local prompt settings": ("workflow", "mine"),
 }
 skill_groups = {
@@ -142,6 +152,9 @@ def has_shortcut(bindings):
 
 
 def enable_screenshot():
+    if mac:
+        run("open", "-a", "Screenshot")
+        return
     bindings = screenshot_bindings()
     if bindings is None:
         raise RuntimeError("Run setup in GNOME with the built-in screenshot picker and gsettings.")
@@ -587,8 +600,8 @@ def menu(screen, resume=None, notice=""):
     def download(task):
         return progress(screen, style, "bamboo", "Checking the pinned skills...", task)
 
-    bindings = screenshot_bindings()
-    screenshot_status = "GNOME only"
+    bindings = None if mac else screenshot_bindings()
+    screenshot_status = "Built in" if mac else "GNOME only"
     if bindings is not None:
         screenshot_status = "Enabled" if has_shortcut(bindings) else "Enable"
     installed = {
@@ -602,6 +615,9 @@ def menu(screen, resume=None, notice=""):
         "beautiful-mermaid": mermaid_package.is_file(),
         "plannotator": shutil.which("plannotator") and review_skill.is_file(),
     }
+    if mac:
+        del installed["nvidia"]
+        installed.update(graphics=True, chrome=mac_app("Chrome"), vscode=installed["vscode"] or mac_app("VS Code"))
     installed["zsh"] = (root / "zsh/current/terminal.zsh").is_file()
     for tool in tools:
         if tool not in installed and tool not in prompt_names and tool != "screenshot":
@@ -655,7 +671,7 @@ def menu(screen, resume=None, notice=""):
             continue
         sprite_left = content_width - max(map(len, sprite))
         mascot(screen, top, left + sprite_left, sprite, style, color)
-        title = "Chris + Linux" if page == "home" else "GitHub SSH key" if page == "ssh" else dashboard[page][0]
+        title = ("Chrinux for macOS" if mac else "Chris + Linux") if page == "home" else "GitHub SSH key" if page == "ssh" else dashboard[page][0]
         item = keys[cursor]
         description = options[item][1]
         # Keep the action on its own line so wrapping never hides the next key.
@@ -664,7 +680,7 @@ def menu(screen, resume=None, notice=""):
         if checklist and item not in prompt_names:
             if item == "commands" and installed[item]:
                 description = "Add missing commands or refresh existing copies, including fzf, tldr and Nano."
-            if item == "screenshot" and bindings is None:
+            if item == "screenshot" and not mac and bindings is None:
                 description = "This shortcut needs a GNOME desktop session with the screenshot picker."
             if not show_setup:
                 description = detection[item] + ". " + description
@@ -1026,6 +1042,8 @@ def install(tool):
         run("bash", "install-python-tool.sh", tool)
     elif tool == "security-skills":
         install_security_skills()
+    elif tool == "graphics" and mac:
+        run("bash", "setup-tutorial.sh", "drivers")
     elif tool == "screenshot":
         enable_screenshot()
     else:
@@ -1131,7 +1149,7 @@ def run_selection(selected, local_bin, original_path):
                 " Download about 105 MB for a new CLI. Keep external installs, existing skills, hooks and settings."
             )):
                 continue
-        elif "batch" not in selected and tool not in {"commands", "screenshot", "zsh"}:
+        elif "batch" not in selected and tool not in {"commands", "screenshot", "zsh", "graphics"}:
             if not confirm(f"Install or update {name}?", description + " This can replace the installed version and change local configuration."):
                 continue
         print(f"\n> {name}", flush=True)
@@ -1161,7 +1179,7 @@ def run_selection(selected, local_bin, original_path):
             failures.append("Prompts")
     if selected & {"yazi", "delta", "lazygit", "lazydocker", "bandwhich", "codex", "claude", "rtk", "memory", "gitleaks", "ast-grep", "vscode", "osv-scanner", "semgrep", "showboat", "plannotator"} and local_bin not in original_path.split(":"):
         print('Add this to your shell startup file: export PATH="$HOME/.local/bin:$PATH"')
-    if "commands" in selected and not shutil.which("code"):
+    if not mac and "commands" in selected and not shutil.which("code"):
         print("Select Visual Studio Code in chrinux-setup before using openrepo.")
     if failures:
         print("Retry these selections: " + ", ".join(failures), file=sys.stderr)

@@ -28,7 +28,13 @@ models = [
 
 
 def suggestions():
-    ram = int(Path("/proc/meminfo").read_text().split()[1]) * 1024 / 1e9
+    if sys.platform == "darwin":
+        try:
+            ram = int(subprocess.check_output(["sysctl", "-n", "hw.memsize"], stderr=subprocess.DEVNULL)) / 1e9
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            return 0, []  # Restricted shells can still select installed models.
+    else:
+        ram = int(Path("/proc/meminfo").read_text().split()[1]) * 1024 / 1e9
     choices = [(name, size) for name, size in models if size <= ram * 0.30]
     choices.sort(key=lambda item: abs(item[1] / ram - 0.15))
     return ram, choices[:5]
@@ -58,6 +64,8 @@ def prompt_body():
             "Command": "PROMPT_CMD", "Explain": "PROMPT_EXPLAIN"}
     parts = re.split(r"^## (.+)$", (suite / "AI_PROMPT.md").read_text(), flags=re.M)
     sections = dict(zip(parts[1::2], parts[2::2]))
+    if sys.platform == "darwin":
+        sections = {key: value.replace("Linux", "macOS") for key, value in sections.items()}
     if (parts[0].strip() or len(parts) != 9 or sections.keys() != keys.keys()
             or any(not value.strip() for value in sections.values())):
         sys.exit("Keep four nonempty headings in AI_PROMPT.md: Default, Verbose, Command, Explain.")
@@ -89,7 +97,10 @@ def installed_models():
 
 def ensure_ollama():
     if not shutil.which("ollama"):
-        print("Install Ollama from ollama.com/install.sh with system privileges? [y/N] ",
+        if sys.platform == "darwin" and not sys.stdin.isatty():
+            sys.exit("ai: install Ollama in Chrinux or run ai --choose-model in a terminal first.")
+        method = "using Homebrew" if sys.platform == "darwin" else "from ollama.com/install.sh with system privileges"
+        print(f"Install Ollama {method}? [y/N] ",
               file=sys.stderr, end="", flush=True)
         if input().lower() != "y":
             sys.exit("ai: Ollama required")
@@ -219,6 +230,43 @@ def choose(current, installed):
         return True
 
 
+def mac_ollama(args):
+    """Use Ollama directly on Mac without requiring a second GitHub identity."""
+    import argparse
+    parser = argparse.ArgumentParser(prog="ai")
+    modes = parser.add_mutually_exclusive_group()
+    for flag, mode, key in (("-c", "--command", "CMD"), ("-e", "--explain", "EXPLAIN"),
+                            ("-v", "--verbose", "DEFAULT_VERBOSE")):
+        modes.add_argument(flag, mode, dest="mode", action="store_const", const=key)
+    parser.add_argument("-m", "--model")
+    parser.add_argument("question", nargs="*")
+    options = parser.parse_args(args)
+    question = " ".join(options.question)
+    if not sys.stdin.isatty():
+        question = (question + "\n" + sys.stdin.read()).strip()
+    if not question:
+        parser.error("Provide a question or pipe text to ai.")
+    model = options.model or current_model()
+    if model and not tag.fullmatch(model):
+        parser.error("Invalid model name.")
+    installed = ensure_ollama()
+    if model not in installed and model + ":latest" not in installed:
+        if options.model or not sys.stdin.isatty():
+            sys.exit("ai: select an installed model with ai --choose-model first.")
+        if not choose(model, installed):
+            return
+        model = current_model()
+    if not prompts.exists():
+        apply_prompt()
+    # Read the four literal assignments as data, never source a user file.
+    values = dict(token.split("=", 1) for token in shlex.split(prompts.read_text(), comments=True)
+                  if token.startswith("PROMPT_") and "=" in token)
+    instruction = values.get("PROMPT_" + (options.mode or "DEFAULT"))
+    if not instruction:
+        sys.exit("ai: missing local prompt. Review your prompts or run chrinux prompt apply-ai.")
+    subprocess.run(["ollama", "run", model], input=instruction + "\n\n" + question, text=True, check=True)
+
+
 def main(args):
     if args == ["--validate-prompt"]:
         prompt_body()
@@ -238,6 +286,8 @@ def main(args):
         choose(current_model(), ensure_ollama())
         return
 
+    if sys.platform == "darwin" and not os.getenv("LIL_HELPER_URL") and not (helper / "ai").is_file():
+        return mac_ollama(args)
     ensure_helper()
     current = current_model()
     # Do not consume input from pipelines or interfere with one-off model overrides.
@@ -260,5 +310,5 @@ if __name__ == "__main__":
         main(sys.argv[1:])
     except KeyboardInterrupt:
         sys.exit(130)
-    except (OSError, EOFError, subprocess.CalledProcessError) as error:
+    except (OSError, EOFError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f"ai setup failed: {error}. Retry with ai.")

@@ -53,7 +53,12 @@ for key, name in {"kde": "dolphin", "cinnamon": "nemo", "xfce": "thunar"}.items(
         managers.insert(0, name)
 manager = next((name for name in managers if shutil.which(name)), None)
 try:
-    if manager:
+    if sys.platform == "darwin":
+        if folders:
+            subprocess.run(["open", *folders], check=True)
+        for path in selections:
+            subprocess.run(["open", "-R", path], check=True)
+    elif manager:
         if manager == "nautilus" and len(folders) > 1 and shutil.which("gdbus"):
             nautilus_tabs(folders)
         elif folders:

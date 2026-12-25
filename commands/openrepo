@@ -20,6 +20,8 @@ def candidates():
             directories[:] = sorted(name for name in directories
                                     if not name.startswith(".") and name not in
                                     {"node_modules", "vendor", "target", "build", "venv", "__pycache__"})
+            if sys.platform == "darwin" and base == home and "Library" in directories:
+                directories.remove("Library")
             for name in directories:
                 path = base / name
                 if path.parent == root or (path / ".git").exists():
@@ -65,6 +67,12 @@ if len(sys.argv) > 2:
     sys.exit("Usage: openrepo [directory or name]")
 folder = resolve(sys.argv[1] if len(sys.argv) == 2 else "")
 try:
+    if sys.platform == "darwin" and not shutil.which("code"):
+        # Launch Services also sees registered apps outside Applications.
+        for bundle in ("com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92"):
+            if subprocess.call(["open", "-b", bundle, str(folder)], stderr=subprocess.DEVNULL) == 0:
+                sys.exit(0)
+        sys.exit(subprocess.call(["open", str(folder)]))
     sys.exit(subprocess.call(["code", str(folder)], cwd=folder))
 except OSError as error:
     sys.exit(f"openrepo: {error}")

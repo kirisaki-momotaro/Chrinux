@@ -4,6 +4,9 @@ case ":$PATH:" in
     *:"$_lcc_bin":*) ;;
     *) export PATH="$_lcc_bin:$PATH" ;;
 esac
+if [[ $OSTYPE == darwin* && :$PATH: != *":$HOME/.local/bin:"* ]]; then
+    export PATH="$PATH:$HOME/.local/bin"
+fi
 read -r _lcc_overwrite < "$_lcc_bin/../overwrite"
 if [ "$_lcc_overwrite" = yes ]; then
     for _lcc_file in "$_lcc_bin"/*; do

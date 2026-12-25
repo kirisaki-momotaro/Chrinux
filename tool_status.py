@@ -6,6 +6,8 @@ import http.client
 import json
 import os
 import pwd
+import plistlib
+import sys
 from pathlib import Path
 import re
 import shutil
@@ -49,8 +51,28 @@ sources = {
     "Beautiful Mermaid": ("https://registry.npmjs.org/beautiful-mermaid/latest", "version"),
     "Codebase Memory": (github + "DeusData/codebase-memory-mcp/releases/latest", "tag_name"),
     "Ponytail": (github + "DietrichGebert/ponytail/releases/latest", "tag_name"),
-    "Chrinux": (github + "kirisaki-momotaro/chrinux-linux-setup-cli/commits/main", "sha"),
+    "Chrinux": (github + "kirisaki-momotaro/Chrinux/commits/main", "sha"),
 }
+
+
+mac = sys.platform == "darwin"
+if mac:
+    url, *keys = sources["Chrome"]
+    sources["Chrome"] = (url.replace("/linux/", "/mac/"), *keys)
+
+
+def mac_app(name):
+    bundle = {"Chrome": "Google Chrome.app", "VS Code": "Visual Studio Code.app"}[name]
+    for base in (Path("/Applications"), Path.home() / "Applications", Path.home() / "Downloads"):
+        app = base / bundle
+        try:
+            with (app / "Contents/Info.plist").open("rb") as stream:
+                identifier = plistlib.load(stream).get("CFBundleIdentifier")
+            if identifier == {"Chrome": "com.google.Chrome", "VS Code": "com.microsoft.VSCode"}[name]:
+                return app
+        except (OSError, ValueError, AttributeError, plistlib.InvalidFileException):
+            continue
+    return None
 
 
 def latest(name):
@@ -119,9 +141,36 @@ def tool_check(item):
         except (OSError, ValueError, TypeError, KeyError):
             return f"{name}: Version check failed"
         return f"{name}: {comparison(version, latest(name))}"
+    if mac and name in ("Chrome", "VS Code"):
+        app = mac_app(name)
+        if app:
+            try:
+                with (app / "Contents/Info.plist").open("rb") as stream:
+                    version = plistlib.load(stream)["CFBundleShortVersionString"]
+                if not isinstance(version, str) or not re.fullmatch(r"\d+(?:\.\d+)+", version):
+                    return f"{name}: Version unknown"
+                state = comparison(version, latest(name))
+                if app.parent == Path.home() / "Downloads":
+                    # Never queue a second copy of an app launched outside Applications.
+                    state = state.replace("Update available to", "External installation, update to")
+                    state += " (Downloads)"
+                return f"{name}: {state}"
+            except (OSError, KeyError, ValueError, plistlib.InvalidFileException):
+                return f"{name}: Version check failed"
     path = shutil.which(command)
     if not path:
         return f"{name}: Missing"
+    if mac and command == "nano" and Path(path).resolve() == Path("/usr/bin/pico"):
+        # Apple ships Pico as nano. Its version request succeeds with exit status 1.
+        try:
+            result = subprocess.run([path, "-version"], stdin=subprocess.DEVNULL, capture_output=True,
+                                    text=True, timeout=4)
+            version = result.stdout.strip()
+            if result.returncode in (0, 1) and re.fullmatch(r"Pico [0-9.]+", version):
+                return f"{name}: {version}   macOS built-in"
+        except (OSError, subprocess.SubprocessError, UnicodeError):
+            pass
+        return f"{name}: Pico   macOS built-in"
     if command == "semgrep":
         result = output(path, "--disable-version-check", "--metrics=off", "--version")
     else:
@@ -140,7 +189,8 @@ def tool_check(item):
     managed = {"osv-scanner": root / command, "plannotator": root / command, "showboat": root / "showboat/bin/showboat"}
     if name in terminal_releases:
         managed[command] = root / command
-    if command in managed and "Update available" in state and Path(path).resolve() != managed[command].resolve():
+    brew_owned = mac and "Cellar" in Path(path).resolve().parts
+    if command in managed and not brew_owned and "Update available" in state and Path(path).resolve() != managed[command].resolve():
         state = state.replace("Update available to", "External installation, update to")
     if name == "Ollama":
         state += "\n  Server: " + ("responding" if output(path, "list") is not None else "unreachable")
@@ -190,7 +240,7 @@ def local_checks(shortcut):
     else:
         yield "Toolkit: Not configured"
     yield "# Settings"
-    yield "Shift+Win+S: " + ("Disabled" if shortcut == "Enable" else shortcut)
+    yield ("Shift+Command+5: " if mac else "Shift+Win+S: ") + ("Disabled" if shortcut == "Enable" else shortcut)
 
 
 def command_checks():
@@ -227,12 +277,15 @@ def tutorial_installed():
 
 def tutorial_checks(pool):
     """Read package metadata without starting a browser or loading GPU models."""
-    driver = output("nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader") or ""
-    version = driver.partition("\n")[0]
-    if re.fullmatch(r"\d+(?:\.\d+)+", version):
-        yield f"NVIDIA driver: {version}   Installed"
+    if mac:
+        yield "Mac graphics: Drivers managed by macOS, CPU narration available"
     else:
-        yield "NVIDIA driver: CPU available"
+        driver = output("nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader") or ""
+        version = driver.partition("\n")[0]
+        if re.fullmatch(r"\d+(?:\.\d+)+", version):
+            yield f"NVIDIA driver: {version}   Installed"
+        else:
+            yield "NVIDIA driver: CPU available"
     if not tutorial_installed():
         yield "Tutorial video tools: Optional install"
         return

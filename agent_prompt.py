@@ -80,7 +80,7 @@ def prompt_choices():
         if file.is_file():
             block = file.read_text().partition("<!-- linux-custom-commands -->")[2].partition("<!-- /linux-custom-commands -->")[0]
             if block:
-                return {key for key, heading in (("workflow", "## Personal Linux commands"), ("mine", "## Working preferences")) if heading in block}
+                return {key for key, heading in (("workflow", "## Personal Linux commands"), ("mine", "## Working preferences")) if heading in block or (key == "workflow" and "## Personal macOS commands" in block)}
     return {"workflow"}
 
 
@@ -102,7 +102,11 @@ def instruction_body(enabled):
     parts = []
     if "workflow" in enabled:
         # Expand the checkout path locally so the published template stays portable.
-        parts.append(workflow.read_text().rstrip().replace("{{CHRINUX_REPO}}", str(repo)))
+        guidance = workflow.read_text().rstrip()
+        if sys.platform == "darwin":
+            guidance = guidance.replace("personal Linux command", "personal macOS command")
+            guidance = guidance.replace("Personal Linux commands", "Personal macOS commands")
+        parts.append(guidance.replace("{{CHRINUX_REPO}}", str(repo)))
     if "mine" in enabled:
         parts.append(personal_body())
     return "\n\n".join(parts)
@@ -150,8 +154,9 @@ def git(*args, progress=None):
 
 
 def check_remote():
-    remote = "kirisaki-momotaro/chrinux-linux-setup-cli.git"
-    urls = {f"git@github.com:{remote}", f"https://github.com/{remote}"}
+    urls = {prefix + "kirisaki-momotaro/" + name + ".git"
+            for prefix in ("git@github.com:", "https://github.com/")
+            for name in ("Chrinux", "chrinux", "chrinux-linux-setup-cli")}
     if git("branch", "--show-current") != "main" or git("remote", "get-url", "origin") not in urls:
         sys.exit("Use the Chrinux main checkout with the expected origin.")
     if git("remote", "get-url", "--push", "--all", "origin") not in urls:

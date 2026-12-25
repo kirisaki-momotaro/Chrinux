@@ -2,6 +2,11 @@
 # Install only on explicit request. Driver changes belong to the distribution.
 set -euo pipefail
 if [[ ${1:-} == drivers ]]; then
+    if [[ $OSTYPE == darwin* ]]; then
+        echo 'macOS supplies graphics drivers through Software Update. Narration uses CPU.'
+        system_profiler SPDisplaysDataType | grep -Ei 'Chipset Model|Metal Support|Metal Family' || :
+        exit 0
+    fi
     nvidia-smi --query-gpu=name,driver_version --format=csv || echo 'No working NVIDIA driver detected. CPU mode is available.'
     if command -v ubuntu-drivers >/dev/null; then
         ubuntu-drivers devices || echo 'Unable to list recommended drivers.'
@@ -24,12 +29,20 @@ if ! command -v uv >/dev/null; then
     export PATH="$root/bootstrap/bin:$PATH"
 fi
 # Keep the Node runtime private on distributions shipping older versions.
+platform=linux
+if [[ $OSTYPE == darwin* ]]; then
+    platform=darwin
+    if [[ $(uname -m) != arm64 ]]; then
+        echo 'The pinned PyTorch stack needs native Apple Silicon Python on Mac.' >&2
+        exit 1
+    fi
+fi
 case $(uname -m) in
     x86_64) arch=x64 ;;
-    aarch64) arch=arm64 ;;
+    aarch64|arm64) arch=arm64 ;;
     *) echo 'Tutorial setup supports Linux x86_64 and aarch64.' >&2; exit 1 ;;
 esac
-npm install --prefix "$root" --ignore-scripts --no-audit --no-fund "node-linux-$arch@22" @playwright/cli@latest \
+npm install --prefix "$root" --ignore-scripts --no-audit --no-fund "node-$platform-$arch@22" @playwright/cli@latest \
     @motion-canvas/core@3 @motion-canvas/2d@3 esbuild@latest
 export PATH="$root/node_modules/.bin:$PATH"
 playwright-cli --version
@@ -38,13 +51,26 @@ playwright install chromium
 
 uv venv --allow-existing --python 3.12 env
 install_stack() {
-    uv pip install --python env/bin/python --torch-backend "$1" --upgrade --prerelease disallow \
-        "torch==2.8.0+$1" "torchaudio==2.8.0+$1" "torchvision==0.23.0+$1" \
-        'kokoro>=0.9.4,<1' 'whisperx>=3.8.6,<4' 'opencv-python-headless>=5.1,<6' imageio-ffmpeg \
+    local suffix=+$1 prerelease=disallow whisper='whisperx>=3.8.6,<4'
+    if [[ $platform == darwin ]]; then
+        # Stable WhisperX requires beta-only OpenTelemetry components via pyannote.
+        prerelease=if-necessary
+        whisper=whisperx==3.8.6
+        suffix=
+        set --
+    else
+        set -- --torch-backend "$1"
+    fi
+    uv pip install --python env/bin/python "$@" --upgrade --prerelease "$prerelease" \
+        "torch==2.8.0$suffix" "torchaudio==2.8.0$suffix" "torchvision==0.23.0$suffix" \
+        'kokoro>=0.9.4,<1' "$whisper" 'opencv-python-headless>=5.1,<6' imageio-ffmpeg \
         'https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl#sha256=1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85'
 }
 # A visible card can still lack a compatible driver or CUDA kernel.
-if [[ $arch == x64 ]] && nvidia-smi -L 2>/dev/null | grep -q GPU &&
+if [[ $platform == darwin ]]; then
+    echo 'Using macOS CPU wheels.'
+    install_stack cpu
+elif [[ $arch == x64 ]] && nvidia-smi -L 2>/dev/null | grep -q GPU &&
     install_stack cu128 && env/bin/python -c 'import torch; torch.ones(1, device="cuda").add_(1).item()'; then
     echo 'CUDA verified.'
 else
@@ -74,7 +100,11 @@ for skills in "$HOME/.agents/skills" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills
     mkdir -p "$skills"
     skill=$skills/record-tutorial
     if [[ ! -e $skill && ! -L $skill ]]; then
-        ln -sT "$script_dir/record-tutorial" "$skill"
+        if [[ $platform == darwin ]]; then
+            ln -sh "$script_dir/record-tutorial" "$skill"
+        else
+            ln -sT "$script_dir/record-tutorial" "$skill"
+        fi
     elif [[ ! $skill -ef $script_dir/record-tutorial ]]; then
         echo "Keeping an existing record-tutorial skill in $skills."
     fi

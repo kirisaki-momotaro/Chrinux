@@ -9,5 +9,9 @@ listeners=$(lsof -nP -t -iTCP:"$1" -sTCP:LISTEN) || {
     echo "No visible TCP listener on port $1" >&2
     exit 1
 }
-mapfile -t pids <<< "$listeners"
+pids=()
+while IFS= read -r pid; do
+    [[ $pid =~ ^[1-9][0-9]*$ ]] || exit 1
+    pids+=("$pid")
+done <<< "$listeners"
 kill -TERM -- "${pids[@]}"

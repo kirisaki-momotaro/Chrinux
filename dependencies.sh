@@ -264,7 +264,8 @@ scanner_install() (
 plannotator_install() (
     local bin=$HOME/.local/bin/plannotator skill=$HOME/.agents/skills/plannotator-review
     local source=https://raw.githubusercontent.com/backnotprop/plannotator/v0.29.51/apps/skills/core/plannotator-review
-    local existing arch temp
+    local existing arch temp platform=linux
+    if [[ $OSTYPE == darwin* ]]; then platform=darwin; fi
     existing=$(command -v plannotator || :)
     if [[ -L $bin && $(readlink "$bin") == "$root/plannotator" ]]; then
         existing=
@@ -298,23 +299,45 @@ CHECKSUMS
             *) echo "Plannotator requires x86-64 or ARM64." >&2; exit 1 ;;
         esac
         require curl jq sha256sum gzip
-        download_release backnotprop/plannotator "plannotator-linux-$arch.gz"
+        download_release backnotprop/plannotator "plannotator-$platform-$arch.gz"
         gzip -dc download > plannotator
         chmod 755 plannotator
         ./plannotator --version
         mkdir -p "$HOME/.local/bin"
-        mv -fT plannotator "$root/plannotator"
-        if [[ ! -L $bin ]]; then ln -sT "$root/plannotator" "$bin"; fi
+        if [[ $platform == darwin ]]; then
+            python3 -c 'import os,sys; os.replace("plannotator", sys.argv[1])' "$root/plannotator"
+            if [[ ! -L $bin ]]; then ln -sh "$root/plannotator" "$bin"; fi
+        else
+            mv -fT plannotator "$root/plannotator"
+            if [[ ! -L $bin ]]; then ln -sT "$root/plannotator" "$bin"; fi
+        fi
     else
         echo "Keeping external Plannotator. Update it with its original installer."
     fi
     if [[ -d review ]]; then
         mkdir -p "$HOME/.agents/skills"
-        mv -T review "$skill"
+        if [[ $platform == darwin ]]; then
+            python3 -c 'import os,sys; os.rename("review", sys.argv[1])' "$skill"
+        else
+            mv -T review "$skill"
+        fi
     fi
     echo 'Start a fresh Codex session and use $plannotator-review.'
 )
 
+install_mermaid() (
+    # Keep the renderer out of the user's project and skip npm lifecycle scripts.
+    mkdir -p "$root/beautiful-mermaid"
+    cd "$root/beautiful-mermaid"
+    npm install --ignore-scripts --no-audit --no-fund --prefix "$PWD" beautiful-mermaid@latest
+    node --input-type=module -e 'import {renderMermaidASCII} from "beautiful-mermaid"; console.log(renderMermaidASCII("graph LR\nInput --> Output"))'
+)
+
+if [[ $OSTYPE == darwin* ]]; then
+    source "$(dirname "$0")/macos.sh"
+    mac_dependency "$1"
+    exit 0
+fi
 case "$1" in
     yazi|delta|lazygit|lazydocker|bandwhich) terminal_tool "$1" ;;
     gitleaks|osv-scanner) scanner_install "$1" ;;
@@ -353,11 +376,7 @@ case "$1" in
         python_tools ;;
     beautiful-mermaid)
         require node npm
-        # Keep the renderer out of the user's project and skip npm lifecycle scripts.
-        mkdir -p "$root/beautiful-mermaid"
-        cd "$root/beautiful-mermaid"
-        npm install --ignore-scripts --no-audit --no-fund --prefix "$PWD" beautiful-mermaid@latest
-        node --input-type=module -e 'import {renderMermaidASCII} from "beautiful-mermaid"; console.log(renderMermaidASCII("graph LR\nInput --> Output"))' ;;
+        install_mermaid ;;
     ai) require git ssh curl jq ;;
     agents) require python3 git ssh ;;
     editor) require nano ;;

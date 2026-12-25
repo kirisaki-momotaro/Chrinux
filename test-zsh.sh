@@ -13,7 +13,7 @@ echo no > "$root/overwrite"
 printf '#!/bin/sh\nexec "$@"\n' > "$tmp/stubs/sudo"
 printf '#!/bin/sh\necho "$*" >> "$HOME/packages"\n' > "$tmp/stubs/apt-get"
 printf '#!/bin/sh\necho "example:x:1:1::/tmp:/bin/bash"\n' > "$tmp/stubs/getent"
-for tool in tmux rg bat fd eza; do ln -s /bin/true "$tmp/stubs/$tool"; done
+for tool in tmux rg bat fd eza; do ln -s "$(type -P true)" "$tmp/stubs/$tool"; done
 cat > "$tmp/stubs/git" <<'STUB'
 #!/bin/bash
 set -eu
@@ -30,6 +30,12 @@ printf '#!/bin/sh\necho "fzf-history-widget() { :; }"\n' > "$tmp/stubs/fzf"
 printf '#!/bin/sh\necho "__zoxide_z() { :; }"\n' > "$tmp/stubs/zoxide"
 chmod +x "$tmp/stubs/"{sudo,apt-get,getent,git,fzf,zoxide}
 
+if [[ $OSTYPE == darwin* ]]; then
+    printf '#!/bin/sh\necho "$*" >> "$HOME/packages"\n[ "$1" != list ]\n' > "$tmp/stubs/brew"
+    chmod +x "$tmp/stubs/brew"
+    bash dependencies.sh zsh
+    grep -qx 'install --formula ripgrep' "$HOME/packages"
+else
 # The same package request upgrades installed tools on the next run.
 bash dependencies.sh zsh
 grep -Fq 'zsh git fzf ripgrep fd-find bat tmux zoxide' "$HOME/packages"
@@ -47,6 +53,7 @@ grep -Fq 'zsh git fzf ripgrep fd-find bat tmux zoxide' "$HOME/packages"
         rm "$tmp/managers/$manager"
     done
 )
+fi
 command -v zsh >/dev/null || exit 0
 printf '%s\n' 'PROMPT="mine> "' 'alias ll="echo custom"' > "$ZDOTDIR/.zshrc"
 cp "$ZDOTDIR/.zshrc" "$tmp/before"

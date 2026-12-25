@@ -49,6 +49,10 @@ for line in "$shell_hook" "$hook"; do
     fi
 done
 ln -s "$release" "$release/active"
-mv -Tf "$release/active" "$base/current"
+if [[ $OSTYPE == darwin* ]]; then
+    python3 -c 'import os,sys; os.replace(*sys.argv[1:])' "$release/active" "$base/current"
+else
+    mv -Tf "$release/active" "$base/current"
+fi
 trap - EXIT
 echo "Zsh toolkit ready. Open a new Zsh terminal. Try Ctrl+R, Ctrl+T, Alt+C, Tab and z."

@@ -1,7 +1,7 @@
 .PHONY: help setup install agents sync test test-zsh tutorial-setup tutorial-drivers
 help:
 	@echo "make tutorial-setup    Install local video tools (large download)"
-	@echo "make tutorial-drivers  Check NVIDIA drivers and show setup advice"
+	@echo "make tutorial-drivers  Show graphics and driver information"
 	@echo "make setup    Open Chrinux"
 	@echo "make install  Install missing commands"
 	@echo "make agents   Apply local prompts, agents and settings"
