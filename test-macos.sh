@@ -131,6 +131,91 @@ with patch.object(agent_prompt, 'git', side_effect=['main', 'git@github.com:kiri
                                                   'git@github.com:kirisaki-momotaro/Chrinux.git']):
     agent_prompt.check_remote()
 PY
+# Compare the two vertical pixels in every cell, including the animated intro.
+python3 -B - <<'PY'
+import curses, importlib, os, re, setup, terminal_ui
+from unittest.mock import Mock, patch
+
+def render(program, size, mono):
+    os.environ["TERM_PROGRAM"] = program
+    importlib.reload(terminal_ui)
+    importlib.reload(setup)
+    screen = Mock(encoding="UTF-8")
+    screen.getmaxyx.return_value = size
+    # Let the bubble settle, move down, then capture two distinct samurai frames.
+    screen.getch.side_effect = [-1]*3 + [curses.KEY_DOWN] + [-1]*3 + [ord("q"), -1, 10]
+    pairs = {0: (1, 0)}
+    with patch.object(curses, "curs_set"), patch.object(curses, "has_colors", return_value=True), \
+            patch.object(curses, "start_color"), patch.object(curses, "use_default_colors"), \
+            patch.object(curses, "COLORS", 256, create=True), patch.object(curses, "color_pair", side_effect=lambda n: n), \
+            patch.object(curses, "init_pair", screen.init_pair):
+        assert setup.menu(screen) == set()
+        assert setup.setup_intro(screen)
+        setup.progress(screen, setup.terminal_palette(not mono), "sushi", "Checking", lambda: None, not mono)
+    frames = []
+    for name, args, _ in screen.method_calls:
+        if name == "init_pair":
+            pairs[args[0]] = args[1:]
+        elif name == "erase":
+            cells = {}
+        elif name in ("getch", "refresh"):
+            frames.append(cells.copy())
+        elif name in ("addstr", "addnstr"):
+            y, x, text, *attrs = args
+            paint = attrs[-1]
+            fg, bg = pairs[paint & 255]
+            if paint & curses.A_REVERSE:
+                fg, bg = bg, fg
+            for i, char in enumerate(text):
+                if program == "Apple_Terminal":
+                    assert char not in "█▀"
+                    if char == "▄":
+                        assert paint & curses.A_UNDERLINE
+                cells[y, x+i] = {"█": (fg, fg), "▀": (fg, bg), "▄": (bg, fg), " ": (bg, bg)}.get(char, char)
+    assert any(args[2].startswith(">  Skills") for name, args, _ in screen.method_calls if name in ("addstr", "addnstr"))
+    if program != "Apple_Terminal":
+        assert any("▀" in args[2] for name, args, _ in screen.method_calls if name in ("addstr", "addnstr"))
+    assert frames[-2] != frames[-3]  # The samurai moved.
+    return frames
+
+for size, eyes, edges in [((21, 50), (2, 32, 40), (3, 7, 1)), ((27, 80), (5, 53, 67), (7, 12, 12))]:
+    for mono in (False, True):
+        os.environ.pop("NO_COLOR", None)
+        if mono:
+            os.environ["NO_COLOR"] = "1"
+        reference = render("iTerm.app", size, mono)
+        assert render("Apple_Terminal", size, mono) == reference
+        menu = reference[-4]  # Last menu frame before two intro frames and sushi.
+        y, left, right = eyes
+        assert menu[y, left] == ((0, 1) if mono else (235, 231))
+        assert menu[y, right] == menu[y, left][::-1]
+        top, bottom, x = edges
+        assert menu[top, x] == ((0, 1) if mono else (-1, 230))
+        assert menu[bottom, x] == menu[top, x][::-1]
+        if size[1] == 80:
+            assert menu[2, 11] == ((0, 1) if mono else (-1, 222))  # H crossbar
+
+        # Git transfers write ANSI directly, bypassing curses.
+        with patch("sys.stdout") as out, patch("shutil.get_terminal_size", return_value=size[::-1]), \
+                patch.dict(os.environ, TERM="xterm-256color", COLORTERM=""):
+            out.encoding = "utf-8"
+            with terminal_ui.prompt_tape("KOUSHIN", "Updating...", scene="update"):
+                pass
+            frame = "".join(call.args[0] for call in out.write.call_args_list)
+            assert "\033[4m▄\033[24;27m" in frame and set("█▀").isdisjoint(frame)
+            assert ("\033[48;5;233m" in frame) == (not mono)
+            # Decoding the ANSI attributes must recover the full first frame,
+            # including both halves of the lettering and the moving light bars.
+            decoded = frame.replace("\033[7m\033[4m▄\033[24;27m", "▀").replace(
+                "\033[4m▄\033[24;27m", "▄").replace("\033[7m \033[24;27m", "█")
+            decoded = re.sub(r"\033\[[0-9;]*m", "", decoded)
+            height, width = size
+            for i, row in enumerate(terminal_ui.transfer_scene("update", 0)[1]):
+                y, x = (height - 13) // 2 + 3 + i, (width - len(row)) // 2 + 1
+                assert f"\033[{y};{x}H{row}" in decoded
+            assert not mono or not re.search(r"\033\[(?:3[0-9]|4[0-9]|9[0-7])(?:;|m)", frame)
+            assert frame.endswith("\033[?25h\033[?1049l")
+PY
 # Exercise the real Bash 3.2 kill builtin against our own temporary process only.
 sleep 20 &
 child=$!

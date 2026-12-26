@@ -6,6 +6,8 @@ A portable Bash and Zsh toolkit for opening projects, managing ports and files, 
 
 ## Install on a Mac
 
+In Apple’s Terminal app, Chrinux adjusts how it draws pixel art so the menu and animations keep the detail shown in the demos. It uses the existing terminal font and leaves your settings alone.
+
 Use a native terminal with Git, [Homebrew](https://brew.sh) on PATH and Python 3.10 or later with curses. Keep the checkout in place so the launchers can find it.
 
 ~~~bash

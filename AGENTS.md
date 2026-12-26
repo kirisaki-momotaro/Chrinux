@@ -46,6 +46,8 @@ Use agent_prompt.py for public role editing. Validate nested paths before any Gi
 
 ## macOS and Linux support
 
+Keep one set of sprites for all terminals. In terminal_ui.py, draw_pixels handles curses artwork and ANSI_BLOCKS handles prompt_tape after centering. Limit block compensation to Apple Terminal on macOS. Compare both menu sizes, the samurai, cat and update sign with docs/demos in color and monochrome. Check the actual Terminal.app rendering too, since mocked cells cannot show font gaps.
+
 Keep macOS package selection in macos.sh and dispatch it from dependencies.sh. Preserve the Linux package paths. Test with `make test` on macOS and `make test && make test-zsh` on Ubuntu. Keep package managers, external apps, login changes, speech downloads and model calls isolated in the tests. Use the system Bash 3.2 and BSD utilities on Mac. Keep Apple graphics checks read-only.
 
 ## Personal Linux and macOS commands

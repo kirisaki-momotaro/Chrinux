@@ -16,7 +16,7 @@ from pathlib import Path
 import agent_profiles as profiles
 from agent_prompt import configure, edit_role, git, refresh, ai_template, edit_shared, file_diff, personal, prompt_choices, prompt_names
 from security import configure_security, install_learning, install_security_skills, security_status
-from terminal_ui import prompt_tape, confirm, panel, setup_keyboard, transfer_scene
+from terminal_ui import APPLE_TERMINAL, confirm, draw_pixels, panel, prompt_tape, setup_keyboard, transfer_scene
 from tool_status import mac_app, mermaid_package, review_skill, status_report, tutorial_installed
 
 repo = Path(__file__).resolve().parent
@@ -288,7 +288,7 @@ def mascot(screen, top, left, sprite, style, color):
                 char, paint = ("▀" if b == " " else "█"), style(a)
             else:
                 char, paint = "▀", style(a, b)
-            screen.addstr(top + row // 2, left + column, char, paint)
+            draw_pixels(screen, top + row // 2, left + column, char, paint)
 
 
 def samurai(tick):
@@ -434,7 +434,7 @@ def progress(screen, style, scene, message, task, color=False):
                     lucky_cat(screen, y + 2, width // 2 - 11, tick, style)
                 else:
                     for i, row in enumerate(art):
-                        screen.addstr(y + i + 2, (width - len(row)) // 2, row, style(colors[i]))
+                        draw_pixels(screen, y + i + 2, (width - len(row)) // 2, row, style(colors[i]))
                 screen.addstr(y + (14 if portrait else 10), (width - len(message)) // 2, message, style("mint"))
             elif width > 1:
                 screen.addnstr(0, 0, message, width - 1)
@@ -662,7 +662,10 @@ def menu(screen, resume=None, notice=""):
 
         def line(row, text, style=0):
             if row + top < height and width > left + 1:
-                screen.addnstr(top + row, left, text, width - left - 1, style)
+                if APPLE_TERMINAL:
+                    draw_pixels(screen, top + row, left, text[:width - left - 1], style)
+                else:
+                    screen.addnstr(top + row, left, text, width - left - 1, style)
 
         if height < 21 or width < 50:
             line(0, "Resize to 50 x 21 or press q to quit.")
@@ -835,9 +838,9 @@ def menu(screen, resume=None, notice=""):
                               detail.center(bubble_width), style("ink", "cream") | (curses.A_BOLD if i >= len(details) - len(hints) else 0))
             point = top + body + len(details) // 2
             if utf:
-                screen.addstr(point - 1, left + tip_x - tail, "▄", style("cream"))
+                draw_pixels(screen, point - 1, left + tip_x - tail, "▄", style("cream"))
             point_text = "█" + "▀" * (tail - 1) if offset == 0 else "█".ljust(tail)
-            screen.addstr(point, left + tip_x - tail, point_text if utf else ">", style("cream"))
+            draw_pixels(screen, point, left + tip_x - tail, point_text if utf else ">", style("cream"))
             screen.timeout(55 if frame < len(offsets) - 1 else -1)
             key = screen.getch()
             if key != -1:

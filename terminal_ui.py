@@ -8,6 +8,36 @@ import textwrap
 import threading
 
 
+# Terminal.app leaves a gap above block glyphs. Paint solid cells with the
+# background. In SF Mono, underlining a lower block fills its bottom gap.
+# Reverse that block to paint the upper pixel without the top gap.
+APPLE_TERMINAL = sys.platform == "darwin" and os.getenv("TERM_PROGRAM") == "Apple_Terminal"
+BLOCKS = {
+    "█": (" ", curses.A_REVERSE),
+    "▀": ("▄", curses.A_REVERSE | curses.A_UNDERLINE),
+    **{char: (char, curses.A_UNDERLINE) for char in "▁▂▃▄▅▆▇"},
+}
+
+
+def draw_pixels(screen, y, x, text, paint):
+    """Draw a row of single-cell artwork without changing the source sprite."""
+    if not APPLE_TERMINAL:
+        screen.addstr(y, x, text, paint)
+        return
+    for offset, char in enumerate(text):
+        glyph, attributes = BLOCKS.get(char, (char, 0))
+        screen.addstr(y, x + offset, glyph, paint | attributes)
+
+
+# Outside curses, turn off just reverse and underline so row colors survive.
+ANSI_BLOCKS = str.maketrans({
+    char: ("\033[7m" if attrs & curses.A_REVERSE else "")
+          + ("\033[4m" if attrs & curses.A_UNDERLINE else "")
+          + glyph + "\033[24;27m"
+    for char, (glyph, attrs) in BLOCKS.items()
+})
+
+
 def transfer_scene(scene, tick):
     """Return one pixel scene. Japanese title characters occupy two cells."""
     if scene in ("crane", "maple", "bamboo"):
@@ -157,7 +187,8 @@ def prompt_tape(name, message, *, editing=False, scene="cassette"):
         background = "\033[48;2;17;9;39m"
     elif "256color" in term:
         pink, cyan, violet, white = "38;5;205", "38;5;51", "38;5;141", "38;5;231"
-        background = "\033[48;5;17m"
+        # Apple's 256-color palette renders 17 as saturated blue instead of near-black.
+        background = "\033[48;5;233m" if APPLE_TERMINAL else "\033[48;5;17m"
     reset = "\033[0m"
     if "NO_COLOR" in os.environ:
         pink = cyan = violet = white = background = reset = ""
@@ -197,6 +228,8 @@ def prompt_tape(name, message, *, editing=False, scene="cassette"):
             # Each title starts with two double-width kanji.
             line = line[:width - 3]
             cells = len(line) + (2 if i == 0 else 0)
+            if APPLE_TERMINAL and 2 <= i < 2 + len(art):
+                line = line.translate(ANSI_BLOCKS)
             ink = f"\033[{color}m" if color else ""
             frame.append(f"\033[{top+i+1};{(width-cells)//2+1}H{ink}{line}")
         for side, sign in enumerate(signs):
